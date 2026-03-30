@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steam Live Player Count</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:     #090c10;
+    --panel:  #0d1117;
+    --border: #1c2a3a;
+    --cyan:   #00e5ff;
+    --green:  #39ff14;
+    --red:    #ff1744;
+    --text:   #c9d4e0;
+    --dim:    #4a5568;
+    --mono:   'Share Tech Mono', monospace;
+    --sans:   'Rajdhani', sans-serif;
+    --arc:    #ff6d00;
+    --arc-hi: #ff9a40;
+    --mrt:    #00e5ff;
+    --mrt-lo: #00b8d4;
+    --d2:     #b388ff;
+    --d2-lo:  #7c4dff;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.15) 2px, rgba(0,0,0,.15) 4px);
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .container { width: 100%; max-width: 900px; }
+
+  .proxy-notice {
+    display: none;
+    background: #1a0a00;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .proxy-notice.visible { display: block; }
+  .proxy-notice .notice-title {
+    color: var(--red);
+    font-size: 14px;
+    font-weight: bold;
+    margin-bottom: 8px;
+  }
+  .proxy-notice code {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    display: inline-block;
+    margin-top: 6px;
+    color: var(--cyan);
+    border-radius: 3px;
+    user-select: all;
+  }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    gap: 12px;
+  }
+  .header-left h1 {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .25em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 4px;
+  }
+  .header-left h2 {
+    font-family: var(--sans);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    color: var(--cyan);
+    text-shadow: 0 0 20px rgba(0,229,255,.4);
+    line-height: 1;
+  }
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(57,255,20,.07);
+    border: 1px solid rgba(57,255,20,.25);
+    border-radius: 3px;
+    padding: 6px 12px;
+    font-size: 11px;
+    letter-spacing: .15em;
+    color: var(--green);
+    white-space: nowrap;
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: .4; transform: scale(.7); }
+  }
+
+  /* STATUS */
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .status-bar {
+    font-size: 13px;
+    font-family: var(--mono);
+    color: var(--dim);
+    letter-spacing: .04em;
+    flex: 1;
+  }
+  .ok   { color: var(--green); }
+  .err  { color: var(--red); }
+  .spin { animation: spin .8s linear infinite; display: inline-block; }
+  #cd   { color: var(--text); }
+  .refresh-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 3px 10px;
+    cursor: pointer;
+    letter-spacing: .04em;
+    transition: border-color .15s, color .15s;
+  }
+  .refresh-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .screenshot-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--dim);
+    padding: 3px 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color .15s, color .15s;
+    height: 26px;
+    width: 32px;
+  }
+  .screenshot-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .screenshot-btn svg { width: 14px; height: 14px; fill: currentColor; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* CARDS */
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .card.arc::before { background: linear-gradient(90deg, transparent, var(--arc), transparent); }
+  .card.mrt::before { background: linear-gradient(90deg, transparent, var(--mrt), transparent); }
+  .card.d2::before  { background: linear-gradient(90deg, transparent, var(--d2),  transparent); }
+
+  .card-label {
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 5px;
+  }
+  .card-game {
+    font-family: var(--sans);
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    line-height: 1.2;
+  }
+  .card.arc .card-game { color: var(--arc-hi); }
+  .card.mrt .card-game { color: var(--mrt); }
+  .card.d2  .card-game { color: var(--d2); }
+
+  .card-count {
+    font-size: 32px;
+    letter-spacing: -.02em;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+  .card.arc .card-count { color: var(--arc-hi); text-shadow: 0 0 24px rgba(255,109,0,.3); }
+  .card.mrt .card-count { color: var(--mrt);    text-shadow: 0 0 24px rgba(0,229,255,.3); }
+  .card.d2  .card-count { color: var(--d2);     text-shadow: 0 0 24px rgba(179,136,255,.3); }
+
+  .card-sub { font-size: 11px; color: var(--dim); letter-spacing: .04em; }
+
+  .bar-wrap {
+    margin-top: 14px;
+    height: 3px;
+    background: rgba(255,255,255,.06);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width .7s ease; }
+  .card.arc .bar-fill { background: linear-gradient(90deg, var(--arc), var(--arc-hi)); }
+  .card.mrt .bar-fill { background: linear-gradient(90deg, var(--mrt-lo), var(--mrt)); }
+  .card.d2  .bar-fill { background: linear-gradient(90deg, var(--d2-lo), var(--d2)); }
+
+  /* TABLE */
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 20px;
+  }
+  .table-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,229,255,.02);
+  }
+  .table-head span {
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .table-head .ts { font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: .04em; }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    padding: 10px 20px;
+    text-align: left;
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--dim);
+    border-bottom: 1px solid var(--border);
+  }
+  thead th:not(:first-child) { text-align: left; }
+  tbody tr { border-bottom: 1px solid rgba(28,42,58,.6); transition: background .15s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(0,229,255,.02); }
+  tbody td { padding: 15px 20px; font-size: 13px; vertical-align: middle; }
+  tbody td:not(:first-child) { text-align: left; }
+
+  .game-cell { display: flex; align-items: center; gap: 12px; }
+  .game-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .arc-dot { background: var(--arc);  box-shadow: 0 0 8px rgba(255,109,0,.6); }
+  .mrt-dot { background: var(--mrt);  box-shadow: 0 0 8px rgba(0,229,255,.6); }
+  .d2-dot  { background: var(--d2);   box-shadow: 0 0 8px rgba(179,136,255,.6); }
+
+  .game-name { font-family: var(--sans); font-size: 15px; font-weight: 600; color: var(--text); line-height: 1.2; }
+  .game-dev  { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  .count-live { font-size: 18px; letter-spacing: -.01em; }
+  .arc-c { color: var(--arc-hi); }
+  .mrt-c { color: var(--mrt); }
+  .d2-c  { color: var(--d2); }
+
+  .peak-val  { color: var(--text); }
+  .appid-val { font-size: 12px; color: var(--dim); letter-spacing: .05em; }
+
+  .share-val  { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+  .th-share   { padding-left: 20px; }
+  .share-pct  { font-size: 13px; color: var(--text); min-width: 38px; text-align: left; }
+  .share-bar  { width: 72px; height: 4px; background: rgba(255,255,255,.06); border-radius: 2px; overflow: hidden; }
+  .share-fill { height: 100%; border-radius: 2px; transition: width .7s ease; }
+  .arc-sf { background: linear-gradient(90deg, var(--arc), var(--arc-hi)); }
+  .mrt-sf { background: linear-gradient(90deg, var(--mrt-lo), var(--mrt)); }
+  .d2-sf  { background: linear-gradient(90deg, var(--d2-lo), var(--d2)); }
+
+  /* FOOTER */
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: .04em;
+    padding: 0 2px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .footer a { color: var(--dim); text-decoration: none; }
+  .footer a:hover { color: var(--cyan); }
+  .note { color: rgba(255,183,0,.6); font-size: 10px; }
+
+  @media (max-width: 680px) {
+    .cards { grid-template-columns: 1fr; }
+    .card-count { font-size: 26px; }
+    .header-left h2 { font-size: 22px; }
+    thead th, tbody td { padding: 10px 12px; }
+    .share-bar { display: none; }
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body>
+<div class="container">
+
+<div class="proxy-notice" id="proxy-notice">
+    <div class="notice-title">⚠ Proxy server not reachable</div>
+    The local proxy server is not running. Open a command prompt in the folder containing the files and run:<br>
+    <code>start_proxy.bat</code><br>
+    Then open <code>http://localhost:5665</code> in your browser. Keep that window open while using this dashboard.
+  </div>
+
+  <div class="header">
+    <div class="header-left">
+      <h1>Steam Web API · ISteamUserStats/GetNumberOfCurrentPlayers/v1</h1>
+      <h2>LIVE PLAYER COUNTS</h2>
+    </div>
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      LIVE
+    </div>
+  </div>
+
+  <div class="status-row">
+    <div class="status-bar" id="status"><span class="spin">⟳</span> Fetching live data…</div>
+    <button class="screenshot-btn" onclick="takeScreenshot()" title="Copy screenshot to clipboard">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+      </svg>
+    </button>
+    <button class="refresh-btn" onclick="fetchCounts()">⟳ Refresh</button>
+  </div>
+
+  <div class="cards">
+    <div class="card arc">
+      <div class="card-label" id="arc-rank">—</div>
+      <div class="card-game">ARC Raiders</div>
+      <div class="card-count" id="arc-big">—</div>
+      <div class="card-sub">AppID 1808500 · Embark Studios</div>
+      <div class="bar-wrap"><div class="bar-fill arc" id="arc-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card mrt">
+      <div class="card-label" id="mrt-rank">—</div>
+      <div class="card-game">Marathon</div>
+      <div class="card-count" id="mrt-big">—</div>
+      <div class="card-sub">AppID 3065800 · Bungie</div>
+      <div class="bar-wrap"><div class="bar-fill mrt" id="mrt-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card d2">
+      <div class="card-label" id="d2-rank">—</div>
+      <div class="card-game">Destiny 2</div>
+      <div class="card-count" id="d2-big">—</div>
+      <div class="card-sub">AppID 1085660 · Bungie</div>
+      <div class="bar-wrap"><div class="bar-fill d2" id="d2-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-head">
+      <span>Steam Concurrent Players</span>
+      <span class="ts" id="ts">—</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Game</th>
+          <th>Current Players</th>
+          <th>All-Time Peak</th>
+          <th class="th-share">Share</th>
+          <th>AppID</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr>
+          <td>
+            <div class="game-cell">
+              <div class="game-dot arc-dot"></div>
+              <div>
+                <div class="game-name">ARC Raiders</div>
+                <div class="game-dev">Embark Studios</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="count-live arc-c" id="arc-count">—</span></td>
+          <td><span class="peak-val">354,000</span></td>
+          <td>
+            <div class="share-val">
+              <span class="share-pct" id="arc-pct">—</span>
+              <div class="share-bar"><div class="share-fill arc-sf" id="arc-sf" style="width:0%"></div></div>
+            </div>
+          </td>
+          <td><span class="appid-val">1808500</span></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="game-cell">
+              <div class="game-dot mrt-dot"></div>
+              <div>
+                <div class="game-name">Marathon</div>
+                <div class="game-dev">Bungie</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="count-live mrt-c" id="mrt-count">—</span></td>
+          <td><span class="peak-val">143,621</span></td>
+          <td>
+            <div class="share-val">
+              <span class="share-pct" id="mrt-pct">—</span>
+              <div class="share-bar"><div class="share-fill mrt-sf" id="mrt-sf" style="width:0%"></div></div>
+            </div>
+          </td>
+          <td><span class="appid-val">3065800</span></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="game-cell">
+              <div class="game-dot d2-dot"></div>
+              <div>
+                <div class="game-name">Destiny 2</div>
+                <div class="game-dev">Bungie</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="count-live d2-c" id="d2-count">—</span></td>
+          <td><span class="peak-val">292,314</span></td>
+          <td>
+            <div class="share-val">
+              <span class="share-pct" id="d2-pct">—</span>
+              <div class="share-bar"><div class="share-fill d2-sf" id="d2-sf" style="width:0%"></div></div>
+            </div>
+          </td>
+          <td><span class="appid-val">1085660</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    <span>Source: <a href="https://api.steampowered.com" target="_blank">api.steampowered.com</a> via localhost:5665 · Refresh synced to Steam Expires header</span>
+    <span class="note"></span>
+  </div>
+
+</div>
+
+<script>
+  const PROXY_BASE = 'http://localhost:5665/players/';
+  const GAMES = [
+    { id: 'arc', appid: 1808500 },
+    { id: 'mrt', appid: 3065800 },
+    { id: 'd2',  appid: 1085660 }
+  ];
+
+  const fmt = n => n.toLocaleString();
+
+  const INTERVAL_POLL = 60; // fallback poll interval if Expires header missing
+
+  let nextFetchTimer = null;
+  let countdownTimer = null;
+
+  function fmtCountdown(s) {
+    if (s <= 0) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+
+  function startCountdown(seconds) {
+    if (countdownTimer) clearInterval(countdownTimer);
+    let remaining = seconds;
+    const update = () => {
+      const el = document.getElementById('cd');
+      if (el) el.textContent = fmtCountdown(remaining);
+    };
+    update();
+    countdownTimer = setInterval(() => {
+      remaining--;
+      update();
+      if (remaining <= 0) clearInterval(countdownTimer);
+    }, 1000);
+  }
+
+  function scheduleNext(seconds) {
+    if (nextFetchTimer) clearTimeout(nextFetchTimer);
+    nextFetchTimer = setTimeout(fetchCounts, seconds * 1000);
+  }
+
+  function parseMaxAge(cacheControl) {
+    // Extract max-age value from cache-control header string
+    const m = (cacheControl || '').match(/max-age=(\d+)/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+
+  function render(counts, interval) {
+    const total = counts.arc + counts.mrt + counts.d2;
+    const sorted = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+    sorted.forEach(([id], i) => {
+      document.getElementById(id + '-rank').textContent = 'Rank #' + (i + 1);
+    });
+    const max = Math.max(...Object.values(counts));
+    GAMES.forEach(g => {
+      const pct = Math.round(counts[g.id] / total * 100);
+      document.getElementById(g.id + '-bar').style.width   = Math.round(counts[g.id] / max * 100) + '%';
+      document.getElementById(g.id + '-big').textContent   = fmt(counts[g.id]);
+      document.getElementById(g.id + '-count').textContent = fmt(counts[g.id]);
+      document.getElementById(g.id + '-pct').textContent   = pct + '%';
+      document.getElementById(g.id + '-sf').style.width    = pct + '%';
+    });
+    document.getElementById('ts').textContent =
+      'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    document.getElementById('status').innerHTML = '<span class="ok">✓</span> Live — next refresh in <span id="cd">—</span>';
+    startCountdown(interval);
+    scheduleNext(interval);
+  }
+
+  async function takeScreenshot() {
+    const TARGET_WIDTH = 1800; // fixed output width in pixels regardless of display
+    const el = document.querySelector('.container');
+    const PAD = 10;
+    const scale = TARGET_WIDTH / el.getBoundingClientRect().width;
+
+    const captured = await html2canvas(el, {
+      backgroundColor: '#090c10',
+      scale: scale,
+      useCORS: true,
+      logging: false,
+      onclone: (doc) => {
+        // Remove body flexbox centering so container renders at 0,0
+        const body = doc.body;
+        body.style.display = 'block';
+        body.style.padding = '0';
+        body.style.margin = '0';
+        body.style.minHeight = 'unset';
+        const container = doc.querySelector('.container');
+        container.style.margin = '0';
+        container.style.maxWidth = 'none';
+      }
+    });
+
+    // Composite onto padded canvas
+    const out = document.createElement('canvas');
+    out.width  = captured.width  + PAD * 2 * scale;
+    out.height = captured.height + PAD * 2 * scale;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#090c10';
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(captured, PAD * scale, PAD * scale);
+
+    out.toBlob(async blob => {
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob })
+        ]);
+        const btn = document.querySelector('.screenshot-btn');
+        const orig = btn.innerHTML;
+        btn.innerHTML = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>';
+        btn.style.borderColor = 'var(--green)';
+        btn.style.color = 'var(--green)';
+        setTimeout(() => {
+          btn.innerHTML = orig;
+          btn.style.borderColor = '';
+          btn.style.color = '';
+        }, 1500);
+      } catch(e) {
+        alert('Clipboard write failed: ' + e.message);
+      }
+    }, 'image/png');
+  }
+
+  async function fetchCounts() {
+    if (countdownTimer) clearInterval(countdownTimer);
+    if (nextFetchTimer) clearTimeout(nextFetchTimer);
+    document.getElementById('status').innerHTML = '<span class="spin">⟳</span> Fetching…';
+    try {
+      const responses = await Promise.all(
+        GAMES.map(g => fetch(PROXY_BASE + g.appid, { cache: 'no-store' }))
+      );
+      for (const r of responses) {
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' from proxy');
+      }
+
+      // Compute seconds until Steam cache expires using Expires header
+      // Use first response — all games share the same Steam cache cadence
+      let interval = INTERVAL_POLL;
+      const expires = responses[0].headers.get('expires');
+      if (expires) {
+        const secsUntil = Math.round((new Date(expires) - Date.now()) / 1000) + 2; // +2s buffer
+        if (secsUntil > 0) interval = secsUntil;
+      }
+
+      const data = await Promise.all(responses.map(r => r.json()));
+      const counts = {};
+      GAMES.forEach((g, i) => {
+        const pc = data[i]?.response?.player_count;
+        if (!pc) throw new Error('Unexpected response for ' + g.id);
+        counts[g.id] = pc;
+      });
+      render(counts, interval);
+      document.getElementById('proxy-notice').classList.remove('visible');
+    } catch(e) {
+      document.getElementById('status').innerHTML =
+        '<span class="err">✗</span> ' + e.message +
+        ' — is steam_proxy.py running on port 5665?';
+      document.getElementById('proxy-notice').classList.add('visible');
+      scheduleNext(INTERVAL_POLL);
+    }
+  }
+
+  fetchCounts();
+</script>
+</body>
+</html>
