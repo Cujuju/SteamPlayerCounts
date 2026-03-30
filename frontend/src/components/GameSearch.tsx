@@ -86,14 +86,21 @@ export const GameSearch: Component<GameSearchProps> = (props) => {
       {/* Modal overlay */}
       <Show when={open()}>
         <div
-          class="fixed inset-0 z-[1000] flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,.7)' }}
+          class="fixed inset-0 z-[1001] flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,.85)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
           <div
-            class="panel w-full max-w-lg max-h-[80vh] flex flex-col max-sm:max-w-none max-sm:max-h-full max-sm:h-full max-sm:rounded-none"
+            class="w-full max-w-lg max-h-[80vh] flex flex-col max-sm:max-w-none max-sm:max-h-full max-sm:h-full max-sm:rounded-none"
+            style={{
+              background: '#111921',
+              border: '1px solid var(--cyan)',
+              'border-radius': '4px',
+              'box-shadow': '0 8px 32px rgba(0,0,0,.9)',
+              'z-index': '1002',
+            }}
           >
             {/* Header */}
             <div class="flex items-center justify-between px-5 py-3 border-b" style={{ 'border-color': 'var(--border)' }}>

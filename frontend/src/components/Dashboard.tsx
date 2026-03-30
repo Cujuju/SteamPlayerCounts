@@ -210,7 +210,7 @@ export const Dashboard: Component = () => {
       <Footer />
 
       {/* Admin controls — below footer to keep main dashboard clean */}
-      <div style={{ 'margin-top': '20px', opacity: 0.7 }}>
+      <div style={{ 'margin-top': '20px', color: 'color-mix(in srgb, var(--text) 70%, transparent)' }}>
         <GameManagement
           activeGames={activeGames()}
           onChanged={handleGameListChanged}
