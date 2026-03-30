@@ -127,8 +127,18 @@
     text-shadow: 0 0 24px color-mix(in srgb, var(--game-color) 30%, transparent);
   }
 
-  /* Force lightweight-charts container to fill parent */
-  .solid-lwc-container {
+  /* Chart: parent is relative with explicit size, child fills it */
+  .chart-container {
+    position: relative;
+    width: 100%;
+    height: 400px;
+  }
+  @media (max-width: 640px) {
+    .chart-container { height: 250px; }
+  }
+  .chart-container > * {
+    position: absolute !important;
+    inset: 0 !important;
     width: 100% !important;
     height: 100% !important;
   }

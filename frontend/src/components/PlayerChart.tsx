@@ -3,15 +3,12 @@
  *
  * Uses @dschz/solid-lightweight-charts to render one line series per game.
  * Fetches history from /api/history and supports time-range preset buttons.
- * Calls fitContent() after each data load so the chart zooms to fill
- * the selected time window.
  */
 import {
   type Component,
   createSignal,
   createResource,
   createEffect,
-  onCleanup,
   For,
   Show,
 } from 'solid-js';
@@ -22,44 +19,32 @@ import type { Game } from '../lib/api';
 import { getTimeRangeStart, type TimePreset } from '../lib/utils';
 
 interface PlayerChartProps {
-  /** All active games (used for IDs and colors). */
   games: Game[];
 }
 
-/** Available time presets for the toolbar. */
 const PRESETS: TimePreset[] = ['1h', '6h', '24h', '7d', '30d', 'all'];
 
 export const PlayerChart: Component<PlayerChartProps> = (props) => {
   const [preset, setPreset] = createSignal<TimePreset>('24h');
-  const [chartW, setChartW] = createSignal(600);
-  const [chartH, setChartH] = createSignal(400);
-  let containerRef: HTMLDivElement | undefined;
   let chartApi: IChartApi | undefined;
 
-  /* Reactive source: changes whenever games list or preset changes. */
   const historySource = () => {
     const ids = props.games.map((g) => g.id);
     if (ids.length === 0) return null;
     return { ids, start: getTimeRangeStart(preset()) };
   };
 
-  /* Fetch history data whenever the source changes. */
   const [history] = createResource(historySource, async (src) => {
     if (!src) return null;
     return fetchHistory(src.ids, src.start);
   });
 
-  /** Whether we have any chart data to show. */
   const hasData = () => {
     const h = history.latest;
     if (!h) return false;
     return Object.values(h.data).some((points) => points.length > 0);
   };
 
-  /**
-   * Build series data for a specific game.
-   * The chart expects {time, value} objects sorted by time.
-   */
   const seriesData = (gameId: number) => {
     const h = history.latest;
     if (!h) return [];
@@ -70,44 +55,17 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
     }));
   };
 
-  /**
-   * Auto-fit the chart's visible range whenever history data changes.
-   * Uses a small delay to ensure series data has been applied first.
-   */
   createEffect(() => {
-    // Track the history resource — this re-runs when data arrives
     const h = history.latest;
     if (!h || !chartApi) return;
-
-    // Defer fitContent so series have time to set their data
     requestAnimationFrame(() => {
       chartApi?.timeScale().fitContent();
     });
   });
 
-  /* Measure container dimensions with ResizeObserver and resize the chart. */
-  createEffect(() => {
-    if (!containerRef) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 0 && height > 0) {
-          const w = Math.floor(width);
-          const h = Math.floor(height);
-          setChartW(w);
-          setChartH(h);
-          chartApi?.resize(w, h);
-        }
-      }
-    });
-    ro.observe(containerRef);
-    onCleanup(() => ro.disconnect());
-  });
-
   return (
     <Show when={hasData()}>
       <div class="panel overflow-hidden" style={{ 'margin-bottom': '20px' }}>
-        {/* Toolbar: title + preset buttons */}
         <div
           class="flex items-center justify-between px-5 py-3 border-b flex-wrap gap-2"
           style={{ 'border-color': 'var(--border)' }}
@@ -137,8 +95,8 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
           </div>
         </div>
 
-        {/* Chart container */}
-        <div ref={containerRef} class="h-[400px] max-sm:h-[250px]">
+        {/* Chart — uses autoSize, container sets dimensions via CSS */}
+        <div class="chart-container">
           <Show
             when={props.games.length > 0}
             fallback={
@@ -151,14 +109,10 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
             }
           >
             <TimeChart
-              width={chartW()}
-              height={chartH()}
-              autoSize={false}
+              autoSize={true}
               onCreateChart={(chart) => {
                 chartApi = chart;
-                // Resize to actual container dimensions immediately
-                chart.resize(chartW(), chartH());
-                chart.timeScale().fitContent();
+                requestAnimationFrame(() => chart.timeScale().fitContent());
               }}
               layout={{
                 background: { color: '#0d1117' },
