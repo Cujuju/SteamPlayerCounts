@@ -4,7 +4,7 @@ Steam player count monitoring dashboard with historical data, interactive charts
 
 ## Features
 
-- **Live player counts** — polls the Steam API every 60 seconds for tracked games
+- **Live player counts** — polls the Steam API synced to the Expires header (~5 min cadence)
 - **Historical data** — stores every data point in SQLite for indefinite retention
 - **Interactive charts** — TradingView Lightweight Charts with zoom, pan, crosshair, and time range presets (1H / 6H / 24H / 7D / 30D / All)
 - **Game management** — search Steam and add/remove games from the dashboard
@@ -62,13 +62,32 @@ python launcher.py restart
 
 Open **http://localhost:5665** in your browser.
 
+## Launcher Menu
+
+Running `python launcher.py` with no arguments opens an interactive menu:
+
+| Option | Action | Description |
+|--------|--------|-------------|
+| **1** | Start/Restart (foreground) | Runs the server in the current terminal. Logs stream to stdout. Ctrl+C to stop. |
+| **2** | Start/Restart (background) | Spawns the server as a detached process (no terminal window). |
+| **3** | Stop server | Sends a shutdown request to the running server via the API. |
+| **4** | Server status | Shows polling state, tracked game count, uptime, DB size, and consecutive failures. |
+| **5** | Build frontend | Runs `npm run build` in `frontend/` to produce the production SPA in `frontend/dist/`. |
+| **6** | View logs | Tails the last 50 lines of `server.log`. |
+| **7** | Open dashboard | Opens `http://localhost:5665` in your default browser. |
+| **8** | Setup | Creates the Python venv, installs backend and frontend dependencies, and builds the frontend. Run this first on a fresh clone. |
+| **9** | Watch mode | Live terminal monitor that refreshes every 5 seconds showing per-game player counts, poller health, and DB size. Ctrl+C to exit back to the menu. |
+| **q** | Quit | Exits the launcher (does not stop the server if running in background). |
+
+All options are also available as CLI subcommands (e.g. `python launcher.py start`, `python launcher.py status`).
+
 ## Architecture
 
 ```
 Python Backend (FastAPI on localhost:5665)
 ├── API Routes (/api/*)     — games, history, search, server control
 ├── Static Files (dist/*)   — built SolidJS frontend
-└── Background Poller       — Thread+Event, polls Steam every 60s
+└── Background Poller       — Thread+Event, synced to Steam Expires header
 
 SQLite Database (WAL mode)
 ├── games                   — tracked games with soft-delete
@@ -112,4 +131,4 @@ The Vite dev server runs on port 3000 and proxies `/api` requests to the Python 
 
 Player counts are stored in `steam_player_counts.db` (SQLite) in the project root. Override with the `STEAM_DB_PATH` environment variable.
 
-Data is retained indefinitely. At 3 games polled every 60 seconds, the database grows at roughly 5 MB/month.
+Data is retained indefinitely. At 3 games polled every ~5 minutes (synced to Steam's cache), the database grows at roughly 1 MB/month.
