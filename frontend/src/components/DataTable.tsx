@@ -72,7 +72,7 @@ export const DataTable: Component<DataTableProps> = (props) => {
             <tr>
               <Th>Game</Th>
               <Th>Current Players</Th>
-              <Th>Peak</Th>
+              <Th>All-Time Peak</Th>
               <Th class="hidden sm:table-cell">Share</Th>
               <Th>AppID</Th>
             </tr>

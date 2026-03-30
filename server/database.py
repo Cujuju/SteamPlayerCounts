@@ -336,8 +336,8 @@ def get_latest_counts(conn: sqlite3.Connection) -> list[dict]:
 def get_history(
     conn: sqlite3.Connection,
     game_ids: list[int],
-    start: int,
-    end: int,
+    start: int | None = None,
+    end: int | None = None,
     max_points: int = 5000,
 ) -> tuple[dict, bool]:
     """
@@ -350,9 +350,19 @@ def get_history(
     If the raw point count would exceed max_points, the data is
     downsampled via SQL-level time-bucket aggregation. The bucket size
     is calculated dynamically from the time range and max_points.
+
+    When start or end is None, the range is unbounded on that side.
     """
+    import time as _time
+
     if not game_ids:
         return {}, False
+
+    # Default start/end to cover all data
+    if start is None:
+        start = 0
+    if end is None:
+        end = int(_time.time()) + 86400  # tomorrow
 
     placeholders = ",".join("?" * len(game_ids))
 

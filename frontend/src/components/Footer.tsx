@@ -20,7 +20,7 @@ export const Footer: Component = () => {
         >
           api.steampowered.com
         </a>{' '}
-        &middot; Auto-refresh every 60 s
+        &middot; Refresh synced to Steam Expires header
       </span>
     </footer>
   );

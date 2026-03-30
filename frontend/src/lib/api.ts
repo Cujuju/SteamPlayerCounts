@@ -59,6 +59,8 @@ export interface ServerStatus {
   db_size_bytes: number;
   consecutive_failures: number;
   current_poll_interval: number;
+  next_poll_time: number;
+  token: string;
 }
 
 // ─── Error Class ───────────────────────────────────────────────────

@@ -1,14 +1,17 @@
 /**
  * StatusBar.tsx — Polling status display + refresh / screenshot controls.
  *
- * Shows "Live — last updated X seconds ago" (green) when healthy,
- * or an error message (red) when fetching failed.
+ * Shows "Live — next refresh in X:XX" (green) with a countdown timer
+ * synced to the backend poller's next poll time (from Steam Expires header).
+ * Falls back to "last updated X seconds ago" when no next poll time is known.
  */
-import { type Component, createSignal, onCleanup } from 'solid-js';
+import { type Component, createSignal, createEffect, onCleanup, Show } from 'solid-js';
 
 interface StatusBarProps {
   /** Epoch seconds of last successful fetch, or 0 if none. */
   lastUpdated: number;
+  /** Epoch seconds of the next backend poll, or 0 if unknown. */
+  nextPollTime: number;
   /** Whether the most recent fetch errored. */
   error: boolean;
   /** Human-readable error message when `error` is true. */
@@ -17,19 +20,33 @@ interface StatusBarProps {
   onRefresh: () => void;
 }
 
+/** Format seconds as M:SS countdown string. */
+function fmtCountdown(s: number): string {
+  if (s <= 0) return '0:00';
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+
 export const StatusBar: Component<StatusBarProps> = (props) => {
-  /* Tick every second to keep the "X seconds ago" label fresh. */
+  /* Tick every second for live countdown / "ago" display. */
   const [now, setNow] = createSignal(Math.floor(Date.now() / 1000));
   const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
   onCleanup(() => clearInterval(timer));
 
-  /* Derived: seconds since the last successful update */
+  /** Seconds remaining until next backend poll. */
+  const countdown = () => {
+    if (props.nextPollTime <= 0) return -1;
+    return Math.max(0, props.nextPollTime - now());
+  };
+
+  /** Seconds since the last successful update. */
   const ago = () => {
     if (props.lastUpdated === 0) return 0;
     return Math.max(0, now() - props.lastUpdated);
   };
 
-  /* Format the elapsed seconds nicely */
+  /** Format the elapsed seconds nicely. */
   const agoLabel = () => {
     const s = ago();
     if (s < 60) return `${s} second${s !== 1 ? 's' : ''} ago`;
@@ -58,6 +75,12 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
               &#x27F3;
             </span>{' '}
             Fetching live data...
+          </span>
+        ) : countdown() >= 0 ? (
+          <span>
+            <span style={{ color: 'var(--green)' }}>&#10003;</span>{' '}
+            Live &mdash; next refresh in{' '}
+            <span style={{ color: 'var(--text)' }}>{fmtCountdown(countdown())}</span>
           </span>
         ) : (
           <span>

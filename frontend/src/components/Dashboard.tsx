@@ -2,17 +2,19 @@
  * Dashboard.tsx — Main dashboard view.
  *
  * Orchestrates data fetching and passes game/count data down to all child
- * components. Polls /api/games/current every 60 seconds for live updates.
+ * components. Syncs refresh timing to the backend poller's schedule
+ * (which follows Steam's Expires header), showing a live countdown.
  */
 import {
   type Component,
   createResource,
   createSignal,
+  createEffect,
   onCleanup,
   For,
   Show,
 } from 'solid-js';
-import { fetchGames, fetchCurrentCounts } from '../lib/api';
+import { fetchGames, fetchCurrentCounts, fetchServerStatus } from '../lib/api';
 import type { Game, PlayerCount } from '../lib/api';
 
 import { Header } from './Header';
@@ -25,8 +27,11 @@ import { GameManagement } from './GameManagement';
 import { ServerControls } from './ServerControls';
 import { Footer } from './Footer';
 
-/** Polling interval in milliseconds. */
-const POLL_INTERVAL = 60_000;
+/** Fallback polling interval if server status is unavailable (ms). */
+const FALLBACK_POLL_MS = 60_000;
+
+/** How often to check server status for next_poll_time (ms). */
+const STATUS_CHECK_MS = 10_000;
 
 export const Dashboard: Component = () => {
   /* ── Fetch tracked games ─────────────────────────────────── */
@@ -34,19 +39,36 @@ export const Dashboard: Component = () => {
     () => fetchGames(),
   );
 
-  /* ── Fetch live counts (polled) ──────────────────────────── */
+  /* ── Fetch live counts ─────────────────────────────────────── */
   const [counts, { refetch: refetchCounts }] = createResource<PlayerCount[]>(
     () => fetchCurrentCounts(),
   );
 
-  /* ── Track last-updated timestamp & error state ──────────── */
+  /* ── Track last-updated timestamp, next poll time, & error state ─ */
   const [lastUpdated, setLastUpdated] = createSignal(0);
+  const [nextPollTime, setNextPollTime] = createSignal(0);
   const [fetchError, setFetchError] = createSignal(false);
   const [errorMsg, setErrorMsg] = createSignal('');
 
   /**
-   * Wrapper that refetches counts and updates status signals.
-   * Called both on manual refresh and by the interval timer.
+   * Fetch the backend server status to get the next_poll_time.
+   * This tells us when the backend will next poll Steam, so we
+   * can show a countdown and refresh data right after it does.
+   */
+  const pollServerStatus = async () => {
+    try {
+      const status = await fetchServerStatus();
+      if (status.next_poll_time > 0) {
+        setNextPollTime(status.next_poll_time);
+      }
+    } catch {
+      // Non-critical — we just won't have countdown info
+    }
+  };
+
+  /**
+   * Refresh counts from the backend and update status signals.
+   * Also fetches server status to keep the countdown synced.
    */
   const doRefresh = async () => {
     try {
@@ -54,23 +76,54 @@ export const Dashboard: Component = () => {
       setLastUpdated(Math.floor(Date.now() / 1000));
       setFetchError(false);
       setErrorMsg('');
+      // Also refresh server status to get updated next_poll_time
+      await pollServerStatus();
     } catch (e) {
       setFetchError(true);
       setErrorMsg(e instanceof Error ? e.message : String(e));
     }
   };
 
-  /* After initial load, stamp the update time. */
-  /* Use createEffect-like approach: when counts resolve for the first time. */
+  /* After initial load, stamp the update time and fetch server status. */
   const initialLoad = () => {
     if (counts.latest && lastUpdated() === 0) {
       setLastUpdated(Math.floor(Date.now() / 1000));
+      pollServerStatus();
     }
   };
 
-  /* Set up 60-second polling interval. */
-  const pollTimer = setInterval(doRefresh, POLL_INTERVAL);
-  onCleanup(() => clearInterval(pollTimer));
+  /**
+   * Smart polling: check server status periodically. When the backend's
+   * next_poll_time has passed, refresh our data (the backend just polled
+   * Steam, so fresh data is available). This keeps the frontend synced
+   * to the backend's Expires-header-driven schedule.
+   */
+  let lastSeenPollTime = 0;
+
+  const statusTimer = setInterval(async () => {
+    try {
+      const status = await fetchServerStatus();
+      const npt = status.next_poll_time || 0;
+
+      if (npt > 0) {
+        setNextPollTime(npt);
+
+        // If the next_poll_time changed (backend just completed a poll cycle),
+        // refresh our data to pick up the new counts.
+        if (lastSeenPollTime > 0 && npt !== lastSeenPollTime) {
+          await refetchCounts();
+          setLastUpdated(Math.floor(Date.now() / 1000));
+          setFetchError(false);
+          setErrorMsg('');
+        }
+        lastSeenPollTime = npt;
+      }
+    } catch {
+      // Non-critical
+    }
+  }, STATUS_CHECK_MS);
+
+  onCleanup(() => clearInterval(statusTimer));
 
   /* ── Derived data ─────────────────────────────────────────── */
 
@@ -114,6 +167,7 @@ export const Dashboard: Component = () => {
       <Header />
       <StatusBar
         lastUpdated={lastUpdated()}
+        nextPollTime={nextPollTime()}
         error={fetchError()}
         errorMessage={errorMsg()}
         onRefresh={doRefresh}
@@ -154,22 +208,27 @@ export const Dashboard: Component = () => {
         />
       </Show>
 
-      {/* Game management controls */}
-      <div style={{ 'margin-bottom': '14px' }}>
-        <GameSearch
-          trackedGames={activeGames()}
-          onGameAdded={handleGameListChanged}
-        />
-      </div>
-
-      <GameManagement
-        activeGames={activeGames()}
-        onChanged={handleGameListChanged}
-      />
-
-      <ServerControls />
-
       <Footer />
+
+      {/* Admin controls — below footer to keep main dashboard clean */}
+      <div style={{ 'margin-top': '20px', opacity: 0.7 }}>
+        <div
+          class="panel flex items-center px-5 py-2"
+          style={{ 'margin-bottom': '8px' }}
+        >
+          <GameSearch
+            trackedGames={activeGames()}
+            onGameAdded={handleGameListChanged}
+          />
+        </div>
+
+        <GameManagement
+          activeGames={activeGames()}
+          onChanged={handleGameListChanged}
+        />
+
+        <ServerControls />
+      </div>
     </>
   );
 };

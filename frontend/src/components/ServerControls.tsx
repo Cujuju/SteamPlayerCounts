@@ -26,10 +26,18 @@ export const ServerControls: Component = () => {
   const [confirmShutdown, setConfirmShutdown] = createSignal(false);
   const [actionError, setActionError] = createSignal('');
 
-  /* Fetch server status when expanded. */
+  /* Fetch server status when expanded, and auto-populate token. */
   const [status, { refetch }] = createResource(
     () => expanded(),
-    (isOpen) => (isOpen ? fetchServerStatus() : Promise.resolve(null)),
+    async (isOpen) => {
+      if (!isOpen) return null;
+      const s = await fetchServerStatus();
+      // Auto-populate the token from the server status
+      if (s.token && !token()) {
+        setToken(s.token);
+      }
+      return s;
+    },
   );
 
   /* Toggle polling on/off. */
@@ -88,7 +96,7 @@ export const ServerControls: Component = () => {
   };
 
   return (
-    <div class="panel overflow-hidden" style={{ 'margin-bottom': '20px' }}>
+    <div class="panel overflow-hidden" style={{ 'margin-bottom': '8px' }}>
       {/* Toggle bar */}
       <button
         class="w-full flex items-center justify-between px-5 py-3 cursor-pointer text-left"
@@ -137,29 +145,7 @@ export const ServerControls: Component = () => {
             )}
           </Show>
 
-          {/* Token input */}
-          <div class="mb-3">
-            <label
-              class="block text-[10px] font-sans font-semibold tracking-[0.15em] uppercase mb-1"
-              style={{ color: 'var(--dim)' }}
-            >
-              Server Token
-            </label>
-            <input
-              type="password"
-              class="w-full rounded px-3 py-1.5 text-[12px] font-mono outline-none"
-              style={{
-                background: 'var(--bg)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
-              placeholder="Enter server token..."
-              value={token()}
-              onInput={(e) => setToken(e.currentTarget.value)}
-            />
-          </div>
-
-          {/* Action buttons */}
+          {/* Action buttons — token is auto-populated from server status */}
           <div class="flex gap-2 flex-wrap">
             <button
               class="rounded text-[11px] font-mono px-3 py-1.5 cursor-pointer transition-colors duration-150"

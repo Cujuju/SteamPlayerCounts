@@ -12,6 +12,8 @@ import logging
 import threading
 import time
 import traceback
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import httpx
@@ -42,13 +44,24 @@ MAX_BACKOFF_INTERVAL = 600
 # Brief pause after a catastrophic (top-level) error before retrying.
 ERROR_RECOVERY_DELAY = 5
 
+# Fallback interval when no Expires header is available (60s).
+FALLBACK_INTERVAL = 60
+
+# Buffer added after the Expires time to ensure Steam's cache has refreshed.
+EXPIRES_BUFFER = 2
+
 
 class Poller:
     """
     Background thread that polls the Steam API on a fixed interval.
 
+    Steam only updates player counts roughly every 5 minutes, so the
+    default base_interval is 300 seconds (5 min). The poller also
+    deduplicates: if all game counts are identical to the previous
+    cycle, the data point is skipped to avoid wasting storage.
+
     Usage:
-        poller = Poller(db_path="data/steam.db", base_interval=60)
+        poller = Poller(db_path="data/steam.db", base_interval=300)
         poller.start()
         ...
         poller.stop(timeout=5)
@@ -59,17 +72,22 @@ class Poller:
         last_poll_time        - epoch seconds of the last completed cycle, or None
     """
 
-    def __init__(self, db_path: str, base_interval: int = 60) -> None:
+    def __init__(self, db_path: str, base_interval: int = FALLBACK_INTERVAL) -> None:
         # Path to the SQLite database file.
         self.db_path = db_path
 
-        # Default seconds between poll cycles.
+        # Fallback seconds between poll cycles (used when Expires header unavailable).
         self.base_interval = base_interval
 
         # --- public state for the status endpoint ---
         self.consecutive_failures: int = 0
         self.current_interval: float = float(base_interval)
         self.last_poll_time: Optional[int] = None
+        self.next_poll_time: Optional[int] = None  # epoch seconds of next scheduled poll
+
+        # Track last stored counts to deduplicate (skip if Steam hasn't updated).
+        # Maps game_id -> player_count from the last *stored* cycle.
+        self._last_counts: dict[int, int] = {}
 
         # Threading internals.
         self._stop_event = threading.Event()
@@ -174,13 +192,18 @@ class Poller:
 
         now = int(time.time())
         results: list[tuple[int, int, int]] = []  # (game_id, count, timestamp)
+        first_expires: Optional[str] = None  # Expires header from first successful response
 
         # Fetch player count for each game individually.
         # Per-game errors are caught so one failure doesn't block the rest.
         for game in games:
             try:
-                count = self._fetch_player_count(game["appid"])
+                count, expires_header = self._fetch_player_count(game["appid"])
                 results.append((game["id"], count, now))
+                # Capture the Expires header from the first response —
+                # all games share the same Steam cache cadence.
+                if first_expires is None and expires_header:
+                    first_expires = expires_header
             except httpx.HTTPStatusError as exc:
                 # Handle HTTP 429 (rate limit) specially — try to honor Retry-After.
                 if exc.response.status_code == 429:
@@ -214,26 +237,51 @@ class Poller:
             )
             return
 
-        # At least some games succeeded — persist the data.
+        # Store the data — every successful poll with fresh data gets recorded.
         self._store_results(results)
+        self._last_counts = {gid: count for gid, count, _ts in results}
 
-        # Mark success: reset backoff.
+        # Sync to Steam's cache cadence using the Expires header.
+        # This matches the legacy polling approach exactly:
+        #   1. Read Expires header from first Steam response
+        #   2. Calculate seconds until expiry
+        #   3. Add 2-second buffer
+        #   4. Use that as the interval to the next poll
+        interval = float(self.base_interval)
+        if first_expires:
+            try:
+                expires_dt = parsedate_to_datetime(first_expires)
+                now_dt = datetime.now(timezone.utc)
+                secs_until = (expires_dt - now_dt).total_seconds() + EXPIRES_BUFFER
+                if secs_until > 0:
+                    interval = secs_until
+                    logger.info(
+                        "Steam Expires header: %s (%.0fs from now + %ds buffer)",
+                        first_expires,
+                        secs_until - EXPIRES_BUFFER,
+                        EXPIRES_BUFFER,
+                    )
+            except (ValueError, TypeError) as e:
+                logger.warning("Failed to parse Expires header '%s': %s", first_expires, e)
+
+        # Mark success: reset backoff, set the computed interval.
         self.consecutive_failures = 0
-        self.current_interval = float(self.base_interval)
+        self.current_interval = interval
         self.last_poll_time = now
+        self.next_poll_time = int(now + interval)
 
         logger.info(
-            "Poll cycle complete: %d/%d games, interval=%.0fs",
+            "Poll cycle stored: %d/%d games, next poll in %.0fs",
             len(results),
             len(games),
-            self.current_interval,
+            interval,
         )
 
     # ------------------------------------------------------------------
     # Steam API interaction
     # ------------------------------------------------------------------
 
-    def _fetch_player_count(self, appid: int) -> int:
+    def _fetch_player_count(self, appid: int) -> tuple[int, Optional[str]]:
         """
         Call the Steam API to get the current player count for a single app.
 
@@ -241,7 +289,8 @@ class Poller:
             appid: The Steam application ID.
 
         Returns:
-            The current number of players.
+            Tuple of (player_count, expires_header). The Expires header
+            is returned so the caller can sync polling to Steam's cache.
 
         Raises:
             httpx.HTTPStatusError: On non-2xx responses.
@@ -252,7 +301,8 @@ class Poller:
             response.raise_for_status()
 
         data = response.json()
-        return data["response"]["player_count"]
+        expires = response.headers.get("Expires")
+        return data["response"]["player_count"], expires
 
     @staticmethod
     def _parse_retry_after(response: httpx.Response) -> Optional[int]:

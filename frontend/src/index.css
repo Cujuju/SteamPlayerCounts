@@ -1,76 +1,91 @@
-/* Tailwind v4 import */
+/* Tailwind v4 import — includes preflight reset, so no manual * reset needed */
 @import "tailwindcss";
 
 /* ============================================================
-   Cyberpunk / Sci-Fi Theme Tokens
+   Theme Tokens (Tailwind v4 @theme directive)
    ============================================================ */
-:root {
-  /* Backgrounds & surfaces */
-  --bg:      #090c10;
-  --panel:   #0d1117;
-  --border:  #1c2a3a;
+@theme {
+  --font-mono: 'Share Tech Mono', monospace;
+  --font-sans: 'Rajdhani', sans-serif;
 
-  /* Accent palette */
-  --cyan:    #00e5ff;
-  --green:   #39ff14;
-  --red:     #ff1744;
+  --color-bg:     #090c10;
+  --color-panel:  #0d1117;
+  --color-border: #1c2a3a;
+  --color-cyan:   #00e5ff;
+  --color-green:  #39ff14;
+  --color-red:    #ff1744;
+  --color-text:   #c9d4e0;
+  --color-dim:    #4a5568;
 
-  /* Text */
-  --text:    #c9d4e0;
-  --dim:     #4a5568;
+  /* Game-specific colors */
+  --color-arc:    #ff6d00;
+  --color-arc-hi: #ff9a40;
+  --color-mrt:    #00e5ff;
+  --color-mrt-lo: #00b8d4;
+  --color-d2:     #b388ff;
+  --color-d2-lo:  #7c4dff;
 
-  /* Fonts */
-  --mono:    'Share Tech Mono', monospace;
-  --sans:    'Rajdhani', sans-serif;
-
-  /* Game-specific colors (defaults; games get their own from the API) */
-  --arc:     #ff6d00;
-  --arc-hi:  #ff9a40;
-  --mrt:     #00e5ff;
-  --mrt-lo:  #00b8d4;
-  --d2:      #b388ff;
-  --d2-lo:   #7c4dff;
+  /* Animations */
+  --animate-pulse-dot: pulse 1.6s ease-in-out infinite;
+  --animate-spin: spin 0.8s linear infinite;
 }
 
 /* ============================================================
-   Base Reset & Body
+   CSS custom properties (for use in inline styles / JS)
    ============================================================ */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  :root {
+    --bg:      #090c10;
+    --panel:   #0d1117;
+    --border:  #1c2a3a;
+    --cyan:    #00e5ff;
+    --green:   #39ff14;
+    --red:     #ff1744;
+    --text:    #c9d4e0;
+    --dim:     #4a5568;
+    --mono:    'Share Tech Mono', monospace;
+    --sans:    'Rajdhani', sans-serif;
+    --arc:     #ff6d00;
+    --arc-hi:  #ff9a40;
+    --mrt:     #00e5ff;
+    --mrt-lo:  #00b8d4;
+    --d2:      #b388ff;
+    --d2-lo:   #7c4dff;
+  }
 
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--mono);
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px;
+  }
 
-/* Scan-line overlay — fixed across the entire viewport */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.15) 2px,
-    rgba(0, 0, 0, 0.15) 4px
-  );
-  pointer-events: none;
-  z-index: 999;
-}
+  #root {
+    width: 100%;
+    max-width: 900px;
+    margin-top: auto;
+    margin-bottom: auto;
+  }
 
-#root {
-  width: 100%;
-  max-width: 900px;
+  /* Scan-line overlay — fixed across the entire viewport */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 0, 0, 0.15) 2px,
+      rgba(0, 0, 0, 0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
 }
 
 /* ============================================================
@@ -91,59 +106,63 @@ body::before {
 }
 
 /* ============================================================
-   Utility Classes — Glow Effects
+   Component Classes
    ============================================================ */
-.glow-cyan {
-  text-shadow: 0 0 20px rgba(0, 229, 255, 0.4);
-}
+@layer components {
+  /* Glow Effects */
+  .glow-cyan {
+    text-shadow: 0 0 20px rgba(0, 229, 255, 0.4);
+  }
 
-.glow-green {
-  text-shadow: 0 0 12px rgba(57, 255, 20, 0.5);
-}
+  .glow-green {
+    text-shadow: 0 0 12px rgba(57, 255, 20, 0.5);
+  }
 
-.glow-red {
-  text-shadow: 0 0 12px rgba(255, 23, 68, 0.5);
-}
+  .glow-red {
+    text-shadow: 0 0 12px rgba(255, 23, 68, 0.5);
+  }
 
-/* Dynamic game-color glow — set --game-color on the element */
-.glow-game {
-  text-shadow: 0 0 24px color-mix(in srgb, var(--game-color) 30%, transparent);
-}
+  /* Dynamic game-color glow — set --game-color on the element */
+  .glow-game {
+    text-shadow: 0 0 24px color-mix(in srgb, var(--game-color) 30%, transparent);
+  }
 
-/* ============================================================
-   Panel / Card base
-   ============================================================ */
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  /* Panel / Card base */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
 }
 
 /* ============================================================
    Scrollbar (Webkit)
    ============================================================ */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--dim);
+@layer base {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--dim);
+  }
 }
 
 /* ============================================================
-   Font-family helpers
+   Font-family overrides (in utilities layer so they work
+   alongside Tailwind's font-mono / font-sans classes)
    ============================================================ */
-.font-mono {
+@utility font-mono {
   font-family: var(--mono);
 }
-.font-sans {
+@utility font-sans {
   font-family: var(--sans);
 }
 

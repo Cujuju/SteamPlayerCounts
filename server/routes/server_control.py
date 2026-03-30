@@ -78,11 +78,14 @@ def _get_status() -> dict:
     consecutive_failures = 0
     current_poll_interval = 0.0
 
+    next_poll_time = 0
+
     if _poller is not None:
         polling = _poller.is_alive()
         poller_alive = _poller.is_alive()
         consecutive_failures = _poller.consecutive_failures
         current_poll_interval = _poller.current_interval
+        next_poll_time = _poller.next_poll_time or 0
 
     return {
         "polling": polling,
@@ -92,6 +95,7 @@ def _get_status() -> dict:
         "db_size_bytes": db_size,
         "consecutive_failures": consecutive_failures,
         "current_poll_interval": current_poll_interval,
+        "next_poll_time": next_poll_time,
     }
 
 
@@ -101,9 +105,13 @@ def get_status():
     Get server status. No authentication required.
 
     Returns polling state, uptime, game count, database size,
-    and poller health metrics.
+    poller health metrics, and the server token (for local admin use).
     """
-    return _get_status()
+    status = _get_status()
+    # Include the token so the frontend ServerControls panel can use it.
+    # This is safe because the server only listens on localhost.
+    status["token"] = _server_token or ""
+    return status
 
 
 @router.post("/stop-polling", dependencies=[Depends(_check_token)])

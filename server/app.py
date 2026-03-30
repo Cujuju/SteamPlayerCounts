@@ -102,7 +102,7 @@ async def lifespan(app: FastAPI):
     logger.info("PID %d written to %s", os.getpid(), PID_FILE)
 
     # 4. Start the background poller
-    poller = Poller(db_path=DB_PATH, base_interval=60)
+    poller = Poller(db_path=DB_PATH, base_interval=300)
     poller.start()
     logger.info("Background poller started (interval=%ds)", poller.base_interval)
 
