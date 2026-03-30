@@ -154,7 +154,12 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
               width={chartW()}
               height={chartH()}
               autoSize={false}
-              onCreateChart={(chart) => { chartApi = chart; }}
+              onCreateChart={(chart) => {
+                chartApi = chart;
+                // Resize to actual container dimensions immediately
+                chart.resize(chartW(), chartH());
+                chart.timeScale().fitContent();
+              }}
               layout={{
                 background: { color: '#0d1117' },
                 textColor: '#c9d4e0',
