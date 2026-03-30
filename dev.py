@@ -10,6 +10,7 @@ Usage:
     python dev.py restart      # restart server
     python dev.py status       # print current status
     python dev.py build        # build the SolidJS frontend
+    python dev.py setup        # create venv + install all deps + build frontend
     python dev.py logs         # tail the server log
 """
 
@@ -25,8 +26,11 @@ from pathlib import Path
 # ── Paths ───────────────────────────────────────────────────────────────────
 
 ROOT = Path(__file__).resolve().parent
-VENV_PYTHON = ROOT / "steam_proxy_env" / ("Scripts" if sys.platform == "win32" else "bin") / "python.exe"
-VENV_PYTHONW = ROOT / "steam_proxy_env" / "Scripts" / "pythonw.exe"  # Windows only
+VENV_DIR = ROOT / "steam_proxy_env"
+VENV_BIN = VENV_DIR / ("Scripts" if sys.platform == "win32" else "bin")
+VENV_PYTHON = VENV_BIN / ("python.exe" if sys.platform == "win32" else "python")
+VENV_PYTHONW = VENV_DIR / "Scripts" / "pythonw.exe"  # Windows only
+VENV_PIP = VENV_BIN / ("pip.exe" if sys.platform == "win32" else "pip")
 FRONTEND_DIR = ROOT / "frontend"
 PID_FILE = ROOT / "server.pid"
 TOKEN_FILE = ROOT / "server.token"
@@ -36,6 +40,9 @@ DB_FILE = ROOT / "steam_player_counts.db"
 HOST = "localhost"
 PORT = 5665
 BASE_URL = f"http://{HOST}:{PORT}"
+
+# Python packages required by the backend (must match pyproject.toml)
+REQUIRED_PACKAGES = ["fastapi", "uvicorn", "httpx"]
 
 # ── ANSI colors ─────────────────────────────────────────────────────────────
 
@@ -165,10 +172,160 @@ def _python():
     return sys.executable
 
 
+# ── Setup & dependency management ───────────────────────────────────────────
+
+def _venv_exists():
+    """Check if the virtual environment exists and has a working Python."""
+    return VENV_PYTHON.exists()
+
+
+def _pip_has_package(package_name):
+    """Check if a package is installed in the venv (quick import test)."""
+    try:
+        r = subprocess.run(
+            [str(VENV_PYTHON), "-c", f"import {package_name}"],
+            capture_output=True, timeout=10
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _check_python_deps():
+    """Return list of missing Python packages."""
+    return [pkg for pkg in REQUIRED_PACKAGES if not _pip_has_package(pkg)]
+
+
+def _check_frontend_deps():
+    """Check if frontend node_modules and dist exist."""
+    has_modules = (FRONTEND_DIR / "node_modules").exists()
+    has_dist = (FRONTEND_DIR / "dist" / "index.html").exists()
+    return has_modules, has_dist
+
+
+def cmd_setup(skip_frontend=False):
+    """
+    Full setup: create venv, install Python deps, install npm deps, build frontend.
+    Idempotent — skips steps that are already done.
+    """
+    ok = True
+
+    # Step 1: Create virtual environment
+    if _venv_exists():
+        print(f"  {DIM}Venv exists at {VENV_DIR.name}/{RESET}")
+    else:
+        print(f"  Creating virtual environment...")
+        r = subprocess.run(
+            [sys.executable, "-m", "venv", str(VENV_DIR)],
+            capture_output=True, text=True
+        )
+        if r.returncode != 0:
+            print(f"  {RED}Failed to create venv:{RESET} {r.stderr.strip()}")
+            return False
+        print(f"  {GREEN}Venv created{RESET} at {VENV_DIR.name}/")
+
+    # Step 2: Install Python dependencies
+    missing = _check_python_deps()
+    if missing:
+        print(f"  Installing Python deps: {', '.join(missing)}...")
+        r = subprocess.run(
+            [str(VENV_PYTHON), "-m", "pip", "install", "--quiet",
+             "fastapi", "uvicorn[standard]", "httpx"],
+            capture_output=True, text=True
+        )
+        if r.returncode != 0:
+            print(f"  {RED}pip install failed:{RESET} {r.stderr.strip()}")
+            ok = False
+        else:
+            # Verify
+            still_missing = _check_python_deps()
+            if still_missing:
+                print(f"  {RED}Still missing after install:{RESET} {', '.join(still_missing)}")
+                ok = False
+            else:
+                print(f"  {GREEN}Python deps installed{RESET}")
+    else:
+        print(f"  {DIM}Python deps already installed{RESET}")
+
+    # Step 3: Frontend (npm install + build)
+    if skip_frontend:
+        print(f"  {DIM}Skipping frontend (--skip-frontend){RESET}")
+    elif not FRONTEND_DIR.exists():
+        print(f"  {YELLOW}Frontend directory not found{RESET} — skipping")
+    else:
+        has_modules, has_dist = _check_frontend_deps()
+
+        if not has_modules:
+            print(f"  Installing frontend dependencies...")
+            r = subprocess.run(
+                ["npm", "install"], cwd=str(FRONTEND_DIR),
+                capture_output=True, text=True, shell=True
+            )
+            if r.returncode != 0:
+                print(f"  {RED}npm install failed:{RESET} {r.stderr.strip()[:200]}")
+                ok = False
+            else:
+                print(f"  {GREEN}Frontend deps installed{RESET}")
+        else:
+            print(f"  {DIM}Frontend deps already installed{RESET}")
+
+        if not has_dist:
+            print(f"  Building frontend...")
+            r = subprocess.run(
+                ["npm", "run", "build"], cwd=str(FRONTEND_DIR),
+                capture_output=True, text=True, shell=True
+            )
+            if r.returncode != 0:
+                print(f"  {RED}Frontend build failed:{RESET} {r.stderr.strip()[:200]}")
+                ok = False
+            else:
+                dist = FRONTEND_DIR / "dist"
+                total = sum(f.stat().st_size for f in dist.rglob("*") if f.is_file())
+                print(f"  {GREEN}Frontend built{RESET} ({total / 1024:.0f} KB)")
+        else:
+            print(f"  {DIM}Frontend already built{RESET}")
+
+    if ok:
+        print(f"\n  {GREEN}Setup complete.{RESET} Run {CYAN}python dev.py start{RESET} to launch.")
+    return ok
+
+
+def _ensure_setup():
+    """
+    Quick pre-flight check before starting the server.
+    Returns True if everything is ready, False otherwise.
+    Auto-runs setup if dependencies are missing.
+    """
+    # Must have a venv
+    if not _venv_exists():
+        print(f"  {YELLOW}No virtual environment found. Running setup...{RESET}\n")
+        return cmd_setup()
+
+    # Must have Python deps
+    missing = _check_python_deps()
+    if missing:
+        print(f"  {YELLOW}Missing Python packages: {', '.join(missing)}. Installing...{RESET}")
+        r = subprocess.run(
+            [str(VENV_PYTHON), "-m", "pip", "install", "--quiet",
+             "fastapi", "uvicorn[standard]", "httpx"],
+            capture_output=True, text=True
+        )
+        if r.returncode != 0:
+            print(f"  {RED}pip install failed.{RESET} Run {CYAN}python dev.py setup{RESET} manually.")
+            return False
+        print(f"  {GREEN}Installed.{RESET}")
+
+    return True
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
 
 def cmd_start(background=False):
     """Start the server."""
+    # Auto-check dependencies before starting
+    if not _ensure_setup():
+        return False
+
     _cleanup_stale()
     pid = _read_pid()
     if pid:
@@ -431,6 +588,7 @@ def menu():
         print(f"  {BOLD}5{RESET}) Build frontend")
         print(f"  {BOLD}6{RESET}) View logs")
         print(f"  {BOLD}7{RESET}) Open dashboard")
+        print(f"  {BOLD}8{RESET}) Setup (venv + deps + build)")
         print()
         print(f"  {BOLD}q{RESET}) Quit")
         print()
@@ -477,6 +635,9 @@ def menu():
             else:
                 print(f"  {RED}Server not running.{RESET} Start it first.")
 
+        elif choice == "8":
+            cmd_setup()
+
         elif choice in ("q", "quit", "exit"):
             print(f"  {DIM}Bye.{RESET}")
             break
@@ -502,6 +663,11 @@ def main():
         epilog="Run without arguments for the interactive menu.",
     )
     sub = parser.add_subparsers(dest="command")
+
+    # setup
+    p_setup = sub.add_parser("setup", help="Create venv, install deps, build frontend")
+    p_setup.add_argument("--skip-frontend", action="store_true",
+                         help="Skip npm install and build")
 
     # start
     p_start = sub.add_parser("start", help="Start the server")
@@ -529,7 +695,9 @@ def main():
 
     args = parser.parse_args()
 
-    if args.command == "start":
+    if args.command == "setup":
+        cmd_setup(skip_frontend=args.skip_frontend)
+    elif args.command == "start":
         cmd_start(background=args.background)
     elif args.command == "stop":
         cmd_stop()
