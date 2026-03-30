@@ -1,0 +1,14 @@
+[project]
+name = "steam-player-counts"
+version = "1.0.0"
+description = "Steam player count monitoring dashboard with historical data and charts"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "httpx>=0.28.0",
+]
+
+[project.scripts]
+# Entry point for running the server directly
+steam-server = "server.app:main"
