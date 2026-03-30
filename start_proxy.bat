@@ -15,6 +15,6 @@ if exist "%VENV_DIR%\Scripts\activate.bat" (
 )
 
 :: Start the server in the background via the launcher
-python launcher.py
+python launcher.py start
 
 pause
