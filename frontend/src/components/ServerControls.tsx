@@ -14,6 +14,7 @@ import {
   fetchServerStatus,
   stopPolling,
   startPolling,
+  restartServer,
   shutdownServer,
 } from '../lib/api';
 import { formatBytes, formatUptime } from '../lib/utils';
@@ -44,6 +45,22 @@ export const ServerControls: Component = () => {
         await startPolling(token());
       }
       refetch();
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  /* Restart the full server process (code changes take effect). */
+  const handleRestart = async () => {
+    if (!token()) return setActionError('Enter server token first');
+    setActionBusy(true);
+    setActionError('');
+    try {
+      await restartServer(token());
+      // Server is restarting — wait a moment then try to refetch status
+      setTimeout(() => refetch(), 3000);
     } catch (e) {
       setActionError(String(e));
     } finally {
@@ -155,6 +172,19 @@ export const ServerControls: Component = () => {
               onClick={handleTogglePolling}
             >
               {status.latest?.polling ? 'Pause Collection' : 'Resume Collection'}
+            </button>
+
+            <button
+              class="rounded text-[11px] font-mono px-3 py-1.5 cursor-pointer transition-colors duration-150"
+              style={{
+                background: 'rgba(255,183,0,.06)',
+                border: '1px solid rgba(255,183,0,.4)',
+                color: '#ffb700',
+              }}
+              disabled={actionBusy()}
+              onClick={handleRestart}
+            >
+              Restart Server
             </button>
 
             <button

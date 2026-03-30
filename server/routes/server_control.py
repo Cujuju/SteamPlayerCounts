@@ -10,6 +10,7 @@ by app.py after the application starts up.
 """
 
 import os
+import sys
 import time
 import threading
 
@@ -131,6 +132,54 @@ def restart_polling():
     _poller.stop()
     _poller.start()
     return _get_status()
+
+
+@router.post("/restart", dependencies=[Depends(_check_token)])
+def restart_server():
+    """
+    Full process restart — spawn a new server process, then exit.
+
+    The new process inherits the same Python interpreter and module.
+    There will be a brief ~1-2 second gap where neither process serves.
+    Requires server token.
+    """
+    import subprocess as sp
+    from pathlib import Path
+
+    # Determine the right Python executable for background launch
+    python_exe = sys.executable
+    project_root = Path(__file__).resolve().parent.parent.parent
+    kwargs = {}
+
+    if sys.platform == "win32":
+        # Try pythonw.exe for no console window
+        pythonw = Path(sys.executable).parent / "pythonw.exe"
+        if pythonw.is_file():
+            python_exe = str(pythonw)
+        DETACHED_PROCESS = 0x00000008
+        CREATE_NEW_PROCESS_GROUP = 0x00000200
+        CREATE_NO_WINDOW = 0x08000000
+        kwargs["creationflags"] = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    else:
+        kwargs["start_new_session"] = True
+
+    # Spawn replacement process before dying
+    log_path = project_root / "server.log"
+    sp.Popen(
+        [python_exe, "-m", "server.app"],
+        cwd=str(project_root),
+        stdin=sp.DEVNULL,
+        stdout=open(log_path, "a"),
+        stderr=sp.STDOUT,
+        **kwargs,
+    )
+
+    # Schedule exit after response is sent
+    timer = threading.Timer(0.5, lambda: os._exit(0))
+    timer.daemon = True
+    timer.start()
+
+    return {"status": "restarting"}
 
 
 @router.post("/shutdown", dependencies=[Depends(_check_token)])
