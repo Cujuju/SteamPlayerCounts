@@ -541,6 +541,36 @@ def cmd_logs(lines=50):
             print(f"  {DIM}{line}{RESET}")
 
 
+def cmd_logs_follow():
+    """Tail the server log continuously (like tail -f). Ctrl+C to stop."""
+    if not LOG_FILE.exists():
+        print(f"  {DIM}No log file found. Waiting...{RESET}")
+        # Wait for log file to appear (server is starting)
+        for _ in range(10):
+            time.sleep(1)
+            if LOG_FILE.exists():
+                break
+        else:
+            print(f"  {RED}Log file never appeared.{RESET}")
+            return
+
+    with open(LOG_FILE, "r", encoding="utf-8", errors="replace") as f:
+        # Seek to end
+        f.seek(0, 2)
+        while True:
+            line = f.readline()
+            if line:
+                line = line.rstrip()
+                if "[ERROR]" in line or "ERROR" in line:
+                    print(f"  {RED}{line}{RESET}")
+                elif "[WARNING]" in line or "WARNING" in line:
+                    print(f"  {YELLOW}{line}{RESET}")
+                else:
+                    print(f"  {line}")
+            else:
+                time.sleep(0.3)
+
+
 # -- Interactive menu --------------------------------------------------------
 
 def _clear():
@@ -568,43 +598,52 @@ def _get_server_info():
 
 
 def _draw_menu():
-    """Draw the full interactive menu screen."""
+    """Draw the full interactive menu screen with a box border."""
     _clear()
     pid, status = _get_server_info()
 
-    print()
-    print(f"  {BOLD}{CYAN}SteamPlayerCounts{RESET} {DIM}Launcher{RESET}")
-    print(f"  {DIM}{'-' * 50}{RESET}")
+    W = 54  # inner width
 
-    # Status line
+    # Build status line content (without ANSI for length calc)
     if pid and status:
         polling = status.get("polling", False)
         games = status.get("games_count", 0)
         uptime = _format_uptime_short(status.get("uptime_s", 0))
         poll_str = f"{GREEN}polling{RESET}" if polling else f"{YELLOW}paused{RESET}"
-        print(f"  Server: {GREEN}running{RESET} (pid {pid}) {DIM}|{RESET} {poll_str} {DIM}|{RESET} {games} games {DIM}|{RESET} {uptime}")
+        status_line = f"  Server: {GREEN}running{RESET} (pid {pid}) {DIM}|{RESET} {poll_str} {DIM}|{RESET} {games} games {DIM}|{RESET} {uptime}"
     elif pid:
-        print(f"  Server: {YELLOW}running{RESET} (pid {pid}) {DIM}| not responding{RESET}")
+        status_line = f"  Server: {YELLOW}running{RESET} (pid {pid}) {DIM}| not responding{RESET}"
     else:
-        print(f"  Server: {RED}stopped{RESET}")
+        status_line = f"  Server: {RED}stopped{RESET}"
 
-    print(f"  {DIM}{'-' * 50}{RESET}")
-
-    # Dynamic labels
     start_label = "Restart" if pid else "Start"
 
+    # Box drawing (ASCII-safe for Windows terminals)
+    H, V = "=", "|"
+
+    def row(text=""):
+        print(f"  {DIM}{V}{RESET} {text}")
+
     print()
-    print(f"  {BOLD}1{RESET}) {start_label} server (foreground)")
-    print(f"  {BOLD}2{RESET}) {start_label} server (background)")
-    print(f"  {BOLD}3{RESET}) Stop server")
-    print(f"  {BOLD}4{RESET}) Server status")
-    print(f"  {BOLD}5{RESET}) Build frontend")
-    print(f"  {BOLD}6{RESET}) View logs")
-    print(f"  {BOLD}7{RESET}) Open dashboard")
-    print(f"  {BOLD}8{RESET}) Setup (venv + deps + build)")
-    print(f"  {BOLD}9{RESET}) Watch mode (live monitor)")
-    print()
-    print(f"  {BOLD}q{RESET}) Quit")
+    print(f"  {DIM}+{H * (W + 2)}+{RESET}")
+    row(f"{BOLD}{CYAN}SteamPlayerCounts{RESET} {DIM}Launcher{RESET}")
+    print(f"  {DIM}+{H * (W + 2)}+{RESET}")
+    row(status_line)
+    print(f"  {DIM}+{H * (W + 2)}+{RESET}")
+    row()
+    row(f" {BOLD}1{RESET})  {start_label} server (foreground)")
+    row(f" {BOLD}2{RESET})  {start_label} server (background)")
+    row(f" {BOLD}3{RESET})  Stop server")
+    row(f" {BOLD}4{RESET})  Server status")
+    row(f" {BOLD}5{RESET})  Build frontend")
+    row(f" {BOLD}6{RESET})  View logs")
+    row(f" {BOLD}7{RESET})  Open dashboard")
+    row(f" {BOLD}8{RESET})  Setup (venv + deps + build)")
+    row(f" {BOLD}9{RESET})  Watch mode (live monitor)")
+    row()
+    row(f" {BOLD}q{RESET})  Quit")
+    row()
+    print(f"  {DIM}+{H * (W + 2)}+{RESET}")
     print()
 
 
@@ -713,8 +752,15 @@ def menu():
             if pid:
                 cmd_stop()
                 time.sleep(1)
-            cmd_start(background=False)
-            # Foreground blocks — when it exits, loop redraws the menu
+            cmd_start(background=True)
+            time.sleep(1)
+            # Attach to logs — Ctrl+C returns to menu (server keeps running)
+            print(f"  {DIM}Tailing logs... Ctrl+C to return to menu{RESET}\n")
+            try:
+                cmd_logs_follow()
+            except KeyboardInterrupt:
+                print(f"\n  {DIM}Detached from logs. Server still running.{RESET}")
+                time.sleep(0.5)
             continue
 
         elif choice == "2":
