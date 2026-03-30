@@ -13,6 +13,7 @@ import {
 } from 'solid-js';
 import { fetchGames, removeGame, reactivateGame } from '../lib/api';
 import type { Game } from '../lib/api';
+import { GameSearch } from './GameSearch';
 
 interface GameManagementProps {
   /** Currently active games (passed from parent to stay in sync). */
@@ -124,6 +125,17 @@ export const GameManagement: Component<GameManagementProps> = (props) => {
               </div>
             )}
           </For>
+
+          {/* Add game row */}
+          <div
+            class="flex items-center py-2.5 border-b"
+            style={{ 'border-color': 'rgba(28,42,58,.5)' }}
+          >
+            <GameSearch
+              trackedGames={props.activeGames}
+              onGameAdded={() => { props.onChanged(); refetch(); }}
+            />
+          </div>
 
           {/* Inactive games */}
           <Show when={inactiveGames().length > 0}>

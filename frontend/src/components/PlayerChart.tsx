@@ -155,6 +155,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                 textColor: '#c9d4e0',
                 fontFamily: "'Share Tech Mono', monospace",
                 fontSize: 11,
+                attributionLogo: false,
               }}
               grid={{
                 vertLines: { color: '#1c2a3a' },
@@ -163,6 +164,13 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
               crosshair={{
                 horzLine: { color: '#1c2a3a', labelBackgroundColor: '#0d1117' },
                 vertLine: { color: '#1c2a3a', labelBackgroundColor: '#0d1117' },
+              }}
+              localization={{
+                priceFormatter: (price: number) => Math.round(price).toLocaleString(),
+                timeFormatter: (t: number) => {
+                  const d = new Date(t * 1000);
+                  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                },
               }}
               timeScale={{
                 borderColor: '#1c2a3a',

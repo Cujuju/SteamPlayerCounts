@@ -22,7 +22,6 @@ import { StatusBar } from './StatusBar';
 import { GameCard } from './GameCard';
 import { DataTable } from './DataTable';
 import { PlayerChart } from './PlayerChart';
-import { GameSearch } from './GameSearch';
 import { GameManagement } from './GameManagement';
 import { ServerControls } from './ServerControls';
 import { Footer } from './Footer';
@@ -212,16 +211,6 @@ export const Dashboard: Component = () => {
 
       {/* Admin controls — below footer to keep main dashboard clean */}
       <div style={{ 'margin-top': '20px', opacity: 0.7 }}>
-        <div
-          class="panel flex items-center px-5 py-2"
-          style={{ 'margin-bottom': '8px' }}
-        >
-          <GameSearch
-            trackedGames={activeGames()}
-            onGameAdded={handleGameListChanged}
-          />
-        </div>
-
         <GameManagement
           activeGames={activeGames()}
           onChanged={handleGameListChanged}
