@@ -44,18 +44,19 @@ export const GameCard: Component<GameCardProps> = (props) => {
 
       {/* Game name */}
       <div
-        class="font-sans text-[16px] font-bold mb-3 leading-tight"
-        style={{ color: props.color }}
+        class="font-sans text-[16px] font-bold leading-tight"
+        style={{ color: props.color, 'margin-bottom': '12px' }}
       >
         {props.name}
       </div>
 
       {/* Player count — large number with neon glow */}
       <div
-        class="text-[32px] tracking-tight leading-none mb-2 font-mono"
+        class="text-[32px] tracking-tight leading-none font-mono"
         style={{
           color: props.color,
           'text-shadow': `0 0 24px color-mix(in srgb, ${props.color} 30%, transparent)`,
+          'margin-bottom': '8px',
         }}
       >
         {formatNumber(props.playerCount)}
@@ -71,8 +72,8 @@ export const GameCard: Component<GameCardProps> = (props) => {
 
       {/* Relative bar */}
       <div
-        class="mt-3.5 h-[3px] rounded-sm overflow-hidden"
-        style={{ background: 'rgba(255,255,255,.06)' }}
+        class="h-[3px] rounded-sm overflow-hidden"
+        style={{ background: 'rgba(255,255,255,.06)', 'margin-top': '14px' }}
       >
         <div
           class="h-full rounded-sm transition-[width] duration-700 ease-out"
@@ -82,9 +83,6 @@ export const GameCard: Component<GameCardProps> = (props) => {
           }}
         />
       </div>
-
-      {/* Sparkline placeholder */}
-      <div class="mt-2 h-6" />
     </div>
   );
 };

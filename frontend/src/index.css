@@ -46,6 +46,10 @@ body {
   color: var(--text);
   font-family: var(--mono);
   min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
 }
 
 /* Scan-line overlay — fixed across the entire viewport */
@@ -66,12 +70,7 @@ body::before {
 
 #root {
   width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px 16px;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  max-width: 900px;
 }
 
 /* ============================================================
@@ -152,7 +151,7 @@ body::before {
    Responsive
    ============================================================ */
 @media (max-width: 680px) {
-  #root {
+  body {
     padding: 12px 8px;
   }
 }

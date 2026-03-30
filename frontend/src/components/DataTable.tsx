@@ -5,12 +5,14 @@
  * On mobile the Share column is hidden and padding is compacted.
  */
 import { type Component, For } from 'solid-js';
-import type { PlayerCount } from '../lib/api';
+import type { PlayerCount, Game } from '../lib/api';
 import { formatNumber } from '../lib/utils';
 
 interface DataTableProps {
   /** Current live counts for every active game. */
   counts: PlayerCount[];
+  /** All active games — used to look up developer names. */
+  games: Game[];
   /** ISO timestamp of the most recent fetch for the table header. */
   updatedAt: string;
 }
@@ -18,6 +20,15 @@ interface DataTableProps {
 export const DataTable: Component<DataTableProps> = (props) => {
   /* Total player count across all games for share calculation. */
   const total = () => props.counts.reduce((s, c) => s + c.player_count, 0);
+
+  /* Lookup map from game_id to Game for developer info. */
+  const gamesById = (): Record<number, Game> => {
+    const map: Record<number, Game> = {};
+    for (const g of props.games) {
+      map[g.id] = g;
+    }
+    return map;
+  };
 
   /* Format the updated-at timestamp for the header */
   const formattedTime = () => {
@@ -31,7 +42,7 @@ export const DataTable: Component<DataTableProps> = (props) => {
   };
 
   return (
-    <div class="panel overflow-hidden mb-5">
+    <div class="panel overflow-hidden" style={{ 'margin-bottom': '20px' }}>
       {/* Table header bar */}
       <div
         class="flex items-center justify-between px-5 py-3 border-b"
@@ -92,6 +103,9 @@ export const DataTable: Component<DataTableProps> = (props) => {
                         <div>
                           <div class="font-sans text-[15px] font-semibold leading-tight" style={{ color: 'var(--text)' }}>
                             {count.name}
+                          </div>
+                          <div class="text-[11px]" style={{ color: 'var(--dim)', 'margin-top': '2px' }}>
+                            {gamesById()[count.game_id]?.developer ?? ''}
                           </div>
                         </div>
                       </div>

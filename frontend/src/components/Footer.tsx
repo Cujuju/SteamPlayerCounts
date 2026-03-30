@@ -6,8 +6,8 @@ import type { Component } from 'solid-js';
 export const Footer: Component = () => {
   return (
     <footer
-      class="flex justify-between items-center text-[11px] tracking-[0.04em] px-0.5 gap-3 flex-wrap mt-auto pt-4"
-      style={{ color: 'var(--dim)' }}
+      class="flex justify-between items-center text-[11px] tracking-[0.04em] gap-3 flex-wrap"
+      style={{ color: 'var(--dim)', padding: '0 2px' }}
     >
       <span>
         Source:{' '}

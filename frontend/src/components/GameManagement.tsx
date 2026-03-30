@@ -62,7 +62,7 @@ export const GameManagement: Component<GameManagementProps> = (props) => {
   };
 
   return (
-    <div class="panel mb-5 overflow-hidden">
+    <div class="panel overflow-hidden" style={{ 'margin-bottom': '20px' }}>
       {/* Toggle bar */}
       <button
         class="w-full flex items-center justify-between px-5 py-3 cursor-pointer text-left"

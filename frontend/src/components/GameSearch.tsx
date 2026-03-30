@@ -64,19 +64,19 @@ export const GameSearch: Component<GameSearchProps> = (props) => {
     <>
       {/* Trigger button */}
       <button
-        class="rounded text-[13px] font-mono tracking-[0.04em] px-3 py-1.5 cursor-pointer transition-colors duration-150"
+        class="rounded text-[13px] font-mono tracking-[0.04em] px-2.5 py-0.5 cursor-pointer transition-colors duration-150"
         style={{
           background: 'none',
           border: '1px solid var(--border)',
-          color: 'var(--cyan)',
+          color: 'var(--dim)',
         }}
         onMouseEnter={(e) => {
           e.currentTarget.style.borderColor = 'var(--cyan)';
-          e.currentTarget.style.background = 'rgba(0,229,255,.08)';
+          e.currentTarget.style.color = 'var(--cyan)';
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.borderColor = 'var(--border)';
-          e.currentTarget.style.background = 'none';
+          e.currentTarget.style.color = 'var(--dim)';
         }}
         onClick={() => setOpen(true)}
       >

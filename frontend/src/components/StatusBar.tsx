@@ -38,7 +38,7 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
   };
 
   return (
-    <div class="flex items-center gap-3 mb-5 flex-wrap">
+    <div class="flex items-center gap-3 flex-wrap" style={{ 'margin-bottom': '20px' }}>
       {/* Status text */}
       <div
         class="flex-1 text-[13px] font-mono tracking-[0.04em]"

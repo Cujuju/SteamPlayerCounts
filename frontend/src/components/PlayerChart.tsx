@@ -46,7 +46,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
   };
 
   return (
-    <div class="panel overflow-hidden mb-5">
+    <div class="panel overflow-hidden" style={{ 'margin-bottom': '20px' }}>
       {/* Toolbar: title + preset buttons */}
       <div class="flex items-center justify-between px-5 py-3 border-b flex-wrap gap-2" style={{ 'border-color': 'var(--border)' }}>
         <span

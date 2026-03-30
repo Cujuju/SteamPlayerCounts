@@ -93,6 +93,15 @@ export const Dashboard: Component = () => {
   const sortedCounts = () =>
     [...liveCounts()].sort((a, b) => b.player_count - a.player_count);
 
+  /** Lookup map from game_id to Game, for getting developer info. */
+  const gamesById = (): Record<number, Game> => {
+    const map: Record<number, Game> = {};
+    for (const g of activeGames()) {
+      map[g.id] = g;
+    }
+    return map;
+  };
+
   /* ── Callbacks for child components ──────────────────────── */
 
   const handleGameListChanged = () => {
@@ -111,7 +120,10 @@ export const Dashboard: Component = () => {
       />
 
       {/* Game cards grid — 3 columns on desktop, 1 on mobile */}
-      <div class="grid grid-cols-3 gap-3.5 mb-6 max-sm:grid-cols-1">
+      <div
+        class="grid grid-cols-3 max-sm:grid-cols-1"
+        style={{ gap: '14px', 'margin-bottom': '24px' }}
+      >
         <For each={sortedCounts()}>
           {(count, i) => (
             <GameCard
@@ -119,7 +131,7 @@ export const Dashboard: Component = () => {
               name={count.name}
               color={count.color}
               playerCount={count.player_count}
-              developer={""}
+              developer={gamesById()[count.game_id]?.developer ?? ''}
               appid={count.appid}
               share={totalPlayers() > 0 ? count.player_count / totalPlayers() : 0}
               barFraction={count.player_count / maxPlayers()}
@@ -137,12 +149,13 @@ export const Dashboard: Component = () => {
       <Show when={liveCounts().length > 0}>
         <DataTable
           counts={sortedCounts()}
+          games={activeGames()}
           updatedAt={new Date().toISOString()}
         />
       </Show>
 
       {/* Game management controls */}
-      <div class="flex gap-2 mb-4 flex-wrap">
+      <div style={{ 'margin-bottom': '14px' }}>
         <GameSearch
           trackedGames={activeGames()}
           onGameAdded={handleGameListChanged}

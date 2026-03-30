@@ -8,7 +8,7 @@ import type { Component } from 'solid-js';
 
 export const Header: Component = () => {
   return (
-    <header class="flex items-start justify-between mb-3.5 gap-3 flex-wrap">
+    <header class="flex items-start justify-between gap-3 flex-wrap" style={{ 'margin-bottom': '14px' }}>
       {/* Left: subtitle + title */}
       <div>
         <h1
