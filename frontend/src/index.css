@@ -1,0 +1,158 @@
+/* Tailwind v4 import */
+@import "tailwindcss";
+
+/* ============================================================
+   Cyberpunk / Sci-Fi Theme Tokens
+   ============================================================ */
+:root {
+  /* Backgrounds & surfaces */
+  --bg:      #090c10;
+  --panel:   #0d1117;
+  --border:  #1c2a3a;
+
+  /* Accent palette */
+  --cyan:    #00e5ff;
+  --green:   #39ff14;
+  --red:     #ff1744;
+
+  /* Text */
+  --text:    #c9d4e0;
+  --dim:     #4a5568;
+
+  /* Fonts */
+  --mono:    'Share Tech Mono', monospace;
+  --sans:    'Rajdhani', sans-serif;
+
+  /* Game-specific colors (defaults; games get their own from the API) */
+  --arc:     #ff6d00;
+  --arc-hi:  #ff9a40;
+  --mrt:     #00e5ff;
+  --mrt-lo:  #00b8d4;
+  --d2:      #b388ff;
+  --d2-lo:   #7c4dff;
+}
+
+/* ============================================================
+   Base Reset & Body
+   ============================================================ */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  min-height: 100vh;
+}
+
+/* Scan-line overlay — fixed across the entire viewport */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.15) 2px,
+    rgba(0, 0, 0, 0.15) 4px
+  );
+  pointer-events: none;
+  z-index: 999;
+}
+
+#root {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============================================================
+   Animations
+   ============================================================ */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.4; transform: scale(0.7); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { text-shadow: 0 0 20px currentColor; }
+  50%      { text-shadow: 0 0 6px currentColor; }
+}
+
+/* ============================================================
+   Utility Classes — Glow Effects
+   ============================================================ */
+.glow-cyan {
+  text-shadow: 0 0 20px rgba(0, 229, 255, 0.4);
+}
+
+.glow-green {
+  text-shadow: 0 0 12px rgba(57, 255, 20, 0.5);
+}
+
+.glow-red {
+  text-shadow: 0 0 12px rgba(255, 23, 68, 0.5);
+}
+
+/* Dynamic game-color glow — set --game-color on the element */
+.glow-game {
+  text-shadow: 0 0 24px color-mix(in srgb, var(--game-color) 30%, transparent);
+}
+
+/* ============================================================
+   Panel / Card base
+   ============================================================ */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+/* ============================================================
+   Scrollbar (Webkit)
+   ============================================================ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dim);
+}
+
+/* ============================================================
+   Font-family helpers
+   ============================================================ */
+.font-mono {
+  font-family: var(--mono);
+}
+.font-sans {
+  font-family: var(--sans);
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 680px) {
+  #root {
+    padding: 12px 8px;
+  }
+}
