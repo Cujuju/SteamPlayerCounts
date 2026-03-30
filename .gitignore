@@ -205,3 +205,19 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# SteamPlayerCounts project-specific
+*.db
+*.db-wal
+*.db-shm
+server.log
+server.log.*
+server.pid
+server.token
+steam_proxy_env/
+
+# Node.js / Frontend
+node_modules/
+frontend/dist/
+frontend/.solid/
+.DS_Store
