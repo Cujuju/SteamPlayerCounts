@@ -3,6 +3,8 @@
  *
  * Uses @dschz/solid-lightweight-charts to render one line series per game.
  * Fetches history from /api/history and supports time-range preset buttons.
+ * Calls fitContent() after each data load so the chart zooms to fill
+ * the selected time window.
  */
 import {
   type Component,
@@ -14,6 +16,7 @@ import {
   Show,
 } from 'solid-js';
 import { TimeChart } from '@dschz/solid-lightweight-charts';
+import type { IChartApi } from 'lightweight-charts';
 import { fetchHistory } from '../lib/api';
 import type { Game } from '../lib/api';
 import { getTimeRangeStart, type TimePreset } from '../lib/utils';
@@ -31,6 +34,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
   const [chartW, setChartW] = createSignal(600);
   const [chartH, setChartH] = createSignal(400);
   let containerRef: HTMLDivElement | undefined;
+  let chartApi: IChartApi | undefined;
 
   /* Reactive source: changes whenever games list or preset changes. */
   const historySource = () => {
@@ -65,6 +69,21 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
       value: p.v,
     }));
   };
+
+  /**
+   * Auto-fit the chart's visible range whenever history data changes.
+   * Uses a small delay to ensure series data has been applied first.
+   */
+  createEffect(() => {
+    // Track the history resource — this re-runs when data arrives
+    const h = history.latest;
+    if (!h || !chartApi) return;
+
+    // Defer fitContent so series have time to set their data
+    requestAnimationFrame(() => {
+      chartApi?.timeScale().fitContent();
+    });
+  });
 
   /* Measure container dimensions with ResizeObserver. */
   createEffect(() => {
@@ -130,6 +149,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
               width={chartW()}
               height={chartH()}
               autoSize={false}
+              onCreateChart={(chart) => { chartApi = chart; }}
               layout={{
                 background: { color: '#0d1117' },
                 textColor: '#c9d4e0',
