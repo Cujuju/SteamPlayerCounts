@@ -5,7 +5,7 @@
  * synced to the backend poller's next poll time (from Steam Expires header).
  * Falls back to "last updated X seconds ago" when no next poll time is known.
  */
-import { type Component, createSignal, createEffect, onCleanup, Show } from 'solid-js';
+import { type Component, createSignal, onCleanup } from 'solid-js';
 
 interface StatusBarProps {
   /** Epoch seconds of last successful fetch, or 0 if none. */

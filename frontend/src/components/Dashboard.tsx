@@ -9,7 +9,6 @@ import {
   type Component,
   createResource,
   createSignal,
-  createEffect,
   onCleanup,
   For,
   Show,
@@ -25,9 +24,6 @@ import { PlayerChart } from './PlayerChart';
 import { GameManagement } from './GameManagement';
 import { ServerControls } from './ServerControls';
 import { Footer } from './Footer';
-
-/** Fallback polling interval if server status is unavailable (ms). */
-const FALLBACK_POLL_MS = 60_000;
 
 /** How often to check server status for next_poll_time (ms). */
 const STATUS_CHECK_MS = 10_000;
