@@ -85,14 +85,19 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
     });
   });
 
-  /* Measure container dimensions with ResizeObserver. */
+  /* Measure container dimensions with ResizeObserver and resize the chart. */
   createEffect(() => {
     if (!containerRef) return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
-        if (width > 0) setChartW(Math.floor(width));
-        if (height > 0) setChartH(Math.floor(height));
+        if (width > 0 && height > 0) {
+          const w = Math.floor(width);
+          const h = Math.floor(height);
+          setChartW(w);
+          setChartH(h);
+          chartApi?.resize(w, h);
+        }
       }
     });
     ro.observe(containerRef);

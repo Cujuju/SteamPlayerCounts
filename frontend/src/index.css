@@ -127,6 +127,12 @@
     text-shadow: 0 0 24px color-mix(in srgb, var(--game-color) 30%, transparent);
   }
 
+  /* Force lightweight-charts container to fill parent */
+  .solid-lwc-container {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
   /* Panel / Card base */
   .panel {
     background: var(--panel);

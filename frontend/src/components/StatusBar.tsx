@@ -6,6 +6,7 @@
  * Falls back to "last updated X seconds ago" when no next poll time is known.
  */
 import { type Component, createSignal, onCleanup } from 'solid-js';
+import html2canvas from 'html2canvas';
 
 interface StatusBarProps {
   /** Epoch seconds of last successful fetch, or 0 if none. */
@@ -91,7 +92,7 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         )}
       </div>
 
-      {/* Screenshot stub button */}
+      {/* Screenshot button */}
       <button
         class="flex items-center justify-center h-[26px] w-[32px] rounded cursor-pointer transition-colors duration-150"
         style={{
@@ -108,6 +109,24 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
           e.currentTarget.style.color = 'var(--dim)';
         }}
         title="Copy screenshot to clipboard"
+        onClick={async () => {
+          const root = document.getElementById('root');
+          if (!root) return;
+          try {
+            const canvas = await html2canvas(root, {
+              backgroundColor: '#090c10',
+              scale: 2,
+            });
+            canvas.toBlob(async (blob) => {
+              if (!blob) return;
+              await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': blob }),
+              ]);
+            }, 'image/png');
+          } catch (e) {
+            console.error('Screenshot failed:', e);
+          }
+        }}
       >
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 fill-current">
           <path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
