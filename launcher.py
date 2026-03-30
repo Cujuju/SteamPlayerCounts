@@ -12,6 +12,7 @@ Usage:
     python launcher.py status       # print current status
     python launcher.py build        # build the SolidJS frontend
     python launcher.py logs         # tail the server log
+    python launcher.py watch        # live monitor with player counts
 """
 
 import argparse
@@ -23,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-# ── Paths ───────────────────────────────────────────────────────────────────
+# -- Paths -------------------------------------------------------------------
 
 ROOT = Path(__file__).resolve().parent
 VENV_DIR = ROOT / "steam_proxy_env"
@@ -44,7 +45,7 @@ BASE_URL = f"http://{HOST}:{PORT}"
 # Python packages required by the backend (must match pyproject.toml)
 REQUIRED_PACKAGES = ["fastapi", "uvicorn", "httpx"]
 
-# ── ANSI colors ─────────────────────────────────────────────────────────────
+# -- ANSI colors -------------------------------------------------------------
 
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
@@ -66,7 +67,7 @@ def _enable_ansi():
             pass
 
 
-# ── HTTP helpers (stdlib only — no httpx/requests dependency) ────────────────
+# -- HTTP helpers (stdlib only — no httpx/requests dependency) ----------------
 
 def _http_get(path, timeout=3):
     """GET request to the local server. Returns parsed JSON or None."""
@@ -94,7 +95,7 @@ def _http_post(path, token=None, timeout=3):
         return None
 
 
-# ── Process helpers ──────────────────────────────────────────────────────────
+# -- Process helpers ----------------------------------------------------------
 
 def _read_pid():
     """Read PID from file. Returns int if process is alive, else None."""
@@ -172,7 +173,7 @@ def _python():
     return sys.executable
 
 
-# ── Setup & dependency management ───────────────────────────────────────────
+# -- Setup & dependency management -------------------------------------------
 
 def _venv_exists():
     """Check if the virtual environment exists and has a working Python."""
@@ -318,7 +319,7 @@ def _ensure_setup():
     return True
 
 
-# ── Commands ────────────────────────────────────────────────────────────────
+# -- Commands ----------------------------------------------------------------
 
 def cmd_start(background=False):
     """Start the server."""
@@ -526,7 +527,7 @@ def cmd_logs(lines=50):
         all_lines = f.readlines()
 
     tail = all_lines[-lines:] if len(all_lines) > lines else all_lines
-    print(f"  {DIM}── {LOG_FILE.name} (last {len(tail)} lines) ──{RESET}\n")
+    print(f"  {DIM}-- {LOG_FILE.name} (last {len(tail)} lines) --{RESET}\n")
     for line in tail:
         # Colorize log levels
         line = line.rstrip()
@@ -540,58 +541,164 @@ def cmd_logs(lines=50):
             print(f"  {DIM}{line}{RESET}")
 
 
-# ── Interactive menu ────────────────────────────────────────────────────────
+# -- Interactive menu --------------------------------------------------------
 
 def _clear():
     os.system("cls" if sys.platform == "win32" else "clear")
 
 
-def _menu_header():
-    """Print the menu header with status."""
+def _format_uptime_short(seconds):
+    """Format uptime compactly for the status header."""
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours > 0:
+        return f"{hours}h{minutes}m"
+    elif minutes > 0:
+        return f"{minutes}m{secs}s"
+    return f"{secs}s"
+
+
+def _get_server_info():
+    """Fetch server status. Returns (pid, status_dict) or (None, None)."""
+    pid = _read_pid()
+    if not pid:
+        return None, None
+    status = _http_get("/api/server/status", timeout=1)
+    return pid, status
+
+
+def _draw_menu():
+    """Draw the full interactive menu screen."""
     _clear()
+    pid, status = _get_server_info()
+
     print()
     print(f"  {BOLD}{CYAN}SteamPlayerCounts{RESET} {DIM}Launcher{RESET}")
-    print(f"  {DIM}{'─' * 45}{RESET}")
+    print(f"  {DIM}{'-' * 50}{RESET}")
 
-    # Inline status
-    pid = _read_pid()
-    if pid:
-        status = _http_get("/api/server/status", timeout=1)
-        if status:
-            polling = status.get("polling", False)
-            games = status.get("games_count", 0)
-            uptime = status.get("uptime_s", 0)
-            mins = uptime // 60
-            poll_str = f"{GREEN}polling{RESET}" if polling else f"{YELLOW}paused{RESET}"
-            print(f"  Server: {GREEN}running{RESET} (pid {pid}) · {poll_str} · {games} games · {mins}m uptime")
-        else:
-            print(f"  Server: {YELLOW}running{RESET} (pid {pid}) · {DIM}not responding{RESET}")
+    # Status line
+    if pid and status:
+        polling = status.get("polling", False)
+        games = status.get("games_count", 0)
+        uptime = _format_uptime_short(status.get("uptime_s", 0))
+        poll_str = f"{GREEN}polling{RESET}" if polling else f"{YELLOW}paused{RESET}"
+        print(f"  Server: {GREEN}running{RESET} (pid {pid}) {DIM}|{RESET} {poll_str} {DIM}|{RESET} {games} games {DIM}|{RESET} {uptime}")
+    elif pid:
+        print(f"  Server: {YELLOW}running{RESET} (pid {pid}) {DIM}| not responding{RESET}")
     else:
         print(f"  Server: {RED}stopped{RESET}")
-    print(f"  {DIM}{'─' * 45}{RESET}")
+
+    print(f"  {DIM}{'-' * 50}{RESET}")
+
+    # Dynamic labels
+    start_label = "Restart" if pid else "Start"
+
+    print()
+    print(f"  {BOLD}1{RESET}) {start_label} server (foreground)")
+    print(f"  {BOLD}2{RESET}) {start_label} server (background)")
+    print(f"  {BOLD}3{RESET}) Stop server")
+    print(f"  {BOLD}4{RESET}) Server status")
+    print(f"  {BOLD}5{RESET}) Build frontend")
+    print(f"  {BOLD}6{RESET}) View logs")
+    print(f"  {BOLD}7{RESET}) Open dashboard")
+    print(f"  {BOLD}8{RESET}) Setup (venv + deps + build)")
+    print(f"  {BOLD}9{RESET}) Watch mode (live monitor)")
+    print()
+    print(f"  {BOLD}q{RESET}) Quit")
+    print()
+
+
+def cmd_watch():
+    """
+    Live monitor view — refreshes status in-place every 5 seconds.
+    Shows per-game player counts, poller health, and DB size.
+    Press Ctrl+C to return to the menu.
+    """
+    print(f"\n  {DIM}Entering watch mode (Ctrl+C to exit)...{RESET}\n")
+
+    try:
+        while True:
+            _clear()
+            pid, status = _get_server_info()
+
+            print()
+            print(f"  {BOLD}{CYAN}SteamPlayerCounts{RESET} {DIM}Live Monitor{RESET}")
+            print(f"  {DIM}{'-' * 50}{RESET}")
+
+            if not pid:
+                print(f"  Server: {RED}stopped{RESET}")
+                print(f"\n  {DIM}Waiting for server to start...{RESET}")
+            elif not status:
+                print(f"  Server: {YELLOW}pid {pid}{RESET} {DIM}| not responding{RESET}")
+            else:
+                polling = status.get("polling", False)
+                alive = status.get("poller_alive", False)
+                uptime = _format_uptime_short(status.get("uptime_s", 0))
+                games = status.get("games_count", 0)
+                db_size = status.get("db_size_bytes", 0)
+                failures = status.get("consecutive_failures", 0)
+                interval = status.get("current_poll_interval", 60)
+
+                # Format DB size
+                if db_size > 1024 * 1024:
+                    size_str = f"{db_size / (1024 * 1024):.1f} MB"
+                elif db_size > 1024:
+                    size_str = f"{db_size / 1024:.0f} KB"
+                else:
+                    size_str = f"{db_size} B"
+
+                # Server line
+                if polling and alive:
+                    poll_str = f"{GREEN}polling{RESET} ({interval:.0f}s)"
+                elif alive:
+                    poll_str = f"{YELLOW}paused{RESET}"
+                else:
+                    poll_str = f"{RED}dead{RESET}"
+
+                print(f"  Server:   {GREEN}running{RESET} (pid {pid})")
+                print(f"  Poller:   {poll_str}")
+                print(f"  Uptime:   {uptime}")
+                print(f"  Database: {size_str}")
+                if failures > 0:
+                    print(f"  Failures: {RED}{failures} consecutive{RESET}")
+
+                print(f"  {DIM}{'-' * 50}{RESET}")
+
+                # Fetch current player counts for the live view
+                counts = _http_get("/api/games/current", timeout=2)
+                if counts and len(counts) > 0:
+                    # Sort by player count descending
+                    counts.sort(key=lambda c: c.get("player_count", 0), reverse=True)
+                    total = sum(c.get("player_count", 0) for c in counts)
+
+                    print(f"\n  {DIM}{'GAME':<22} {'PLAYERS':>10} {'SHARE':>8}{RESET}")
+                    print(f"  {DIM}{'-' * 42}{RESET}")
+                    for c in counts:
+                        name = c.get("name", "?")[:20]
+                        count = c.get("player_count", 0)
+                        pct = f"{count / total * 100:.0f}%" if total > 0 else "0%"
+                        print(f"  {name:<22} {formatNumber(count):>10} {pct:>8}")
+                    print(f"  {DIM}{'-' * 42}{RESET}")
+                    print(f"  {'Total':<22} {formatNumber(total):>10}")
+                else:
+                    print(f"\n  {DIM}No game data available{RESET}")
+
+            print(f"\n  {DIM}Refreshing every 5s | Ctrl+C to exit{RESET}")
+            time.sleep(5)
+
+    except KeyboardInterrupt:
+        print(f"\n\n  {DIM}Exiting watch mode.{RESET}")
+
+
+def formatNumber(n):
+    """Format a number with thousand separators for the watch display."""
+    return f"{n:,}"
 
 
 def menu():
-    """Interactive control menu."""
+    """Interactive control menu — redraws immediately after each action."""
     while True:
-        _menu_header()
-        pid = _read_pid()
-
-        # Dynamic labels based on state
-        start_label = "Restart" if pid else "Start"
-
-        print()
-        print(f"  {BOLD}1{RESET}) {start_label} server (foreground)")
-        print(f"  {BOLD}2{RESET}) {start_label} server (background)")
-        print(f"  {BOLD}3{RESET}) Stop server")
-        print(f"  {BOLD}4{RESET}) Server status")
-        print(f"  {BOLD}5{RESET}) Build frontend")
-        print(f"  {BOLD}6{RESET}) View logs")
-        print(f"  {BOLD}7{RESET}) Open dashboard")
-        print(f"  {BOLD}8{RESET}) Setup (venv + deps + build)")
-        print()
-        print(f"  {BOLD}q{RESET}) Quit")
-        print()
+        _draw_menu()
 
         try:
             choice = input(f"  {DIM}Choice:{RESET} ").strip().lower()
@@ -600,13 +707,14 @@ def menu():
             break
 
         print()
+        pid = _read_pid()
 
         if choice == "1":
             if pid:
                 cmd_stop()
                 time.sleep(1)
             cmd_start(background=False)
-            # Foreground blocks, so redraw menu when it exits
+            # Foreground blocks — when it exits, loop redraws the menu
             continue
 
         elif choice == "2":
@@ -614,44 +722,59 @@ def menu():
                 cmd_restart(background=True)
             else:
                 cmd_start(background=True)
+            # No pause — menu redraws immediately with updated status
+            time.sleep(1)
+            continue
 
         elif choice == "3":
             cmd_stop()
+            time.sleep(0.5)
+            continue
 
         elif choice == "4":
             cmd_status()
+            print()
+            input(f"  {DIM}Press Enter to continue...{RESET}")
 
         elif choice == "5":
             cmd_build()
+            print()
+            input(f"  {DIM}Press Enter to continue...{RESET}")
 
         elif choice == "6":
             cmd_logs()
+            print()
+            input(f"  {DIM}Press Enter to continue...{RESET}")
 
         elif choice == "7":
             import webbrowser
             if pid:
                 webbrowser.open(BASE_URL)
-                print(f"  {GREEN}Opened {BASE_URL}{RESET}")
             else:
                 print(f"  {RED}Server not running.{RESET} Start it first.")
+                print()
+                input(f"  {DIM}Press Enter to continue...{RESET}")
+            continue
 
         elif choice == "8":
             cmd_setup()
+            print()
+            input(f"  {DIM}Press Enter to continue...{RESET}")
+
+        elif choice == "9":
+            cmd_watch()
+            # After exiting watch mode, redraw menu
+            continue
 
         elif choice in ("q", "quit", "exit"):
             print(f"  {DIM}Bye.{RESET}")
             break
 
         else:
-            print(f"  {DIM}Unknown option.{RESET}")
-
-        # Pause before redrawing
-        if choice != "1":  # Foreground mode handles its own flow
-            print()
-            input(f"  {DIM}Press Enter to continue...{RESET}")
+            continue
 
 
-# ── Entry point ─────────────────────────────────────────────────────────────
+# -- Entry point -------------------------------------------------------------
 
 def main():
     _enable_ansi()
@@ -693,6 +816,9 @@ def main():
     p_logs.add_argument("-n", "--lines", type=int, default=50,
                         help="Number of lines to show (default: 50)")
 
+    # watch
+    sub.add_parser("watch", help="Live monitor with player counts (Ctrl+C to exit)")
+
     args = parser.parse_args()
 
     if args.command == "setup":
@@ -709,6 +835,8 @@ def main():
         cmd_build()
     elif args.command == "logs":
         cmd_logs(lines=args.lines)
+    elif args.command == "watch":
+        cmd_watch()
     elif args.command is None:
         # No subcommand — interactive menu
         menu()
