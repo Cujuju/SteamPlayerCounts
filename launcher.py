@@ -256,14 +256,17 @@ def cmd_setup(skip_frontend=False):
     else:
         has_modules, has_dist = _check_frontend_deps()
 
+        _shell = sys.platform == "win32"
+
         if not has_modules:
             print(f"  Installing frontend dependencies...")
             r = subprocess.run(
                 ["npm", "install"], cwd=str(FRONTEND_DIR),
-                capture_output=True, text=True, shell=True
+                capture_output=True, text=True, shell=_shell
             )
             if r.returncode != 0:
-                print(f"  {RED}npm install failed:{RESET} {r.stderr.strip()[:200]}")
+                out = (r.stderr or r.stdout or "").strip()[:400]
+                print(f"  {RED}npm install failed:{RESET} {out}")
                 ok = False
             else:
                 print(f"  {GREEN}Frontend deps installed{RESET}")
@@ -274,10 +277,11 @@ def cmd_setup(skip_frontend=False):
             print(f"  Building frontend...")
             r = subprocess.run(
                 ["npm", "run", "build"], cwd=str(FRONTEND_DIR),
-                capture_output=True, text=True, shell=True
+                capture_output=True, text=True, shell=_shell
             )
             if r.returncode != 0:
-                print(f"  {RED}Frontend build failed:{RESET} {r.stderr.strip()[:200]}")
+                out = (r.stderr or r.stdout or "").strip()[:400]
+                print(f"  {RED}Frontend build failed:{RESET} {out}")
                 ok = False
             else:
                 dist = FRONTEND_DIR / "dist"
@@ -494,16 +498,18 @@ def cmd_build():
         print(f"  {RED}Frontend directory not found at {FRONTEND_DIR}{RESET}")
         return False
 
+    _shell = sys.platform == "win32"
+
     # Check if node_modules exists
     if not (FRONTEND_DIR / "node_modules").exists():
         print(f"  Installing frontend dependencies...")
-        r = subprocess.run(["npm", "install"], cwd=str(FRONTEND_DIR), shell=True)
+        r = subprocess.run(["npm", "install"], cwd=str(FRONTEND_DIR), shell=_shell)
         if r.returncode != 0:
             print(f"  {RED}npm install failed.{RESET}")
             return False
 
     print(f"  Building frontend...")
-    r = subprocess.run(["npm", "run", "build"], cwd=str(FRONTEND_DIR), shell=True)
+    r = subprocess.run(["npm", "run", "build"], cwd=str(FRONTEND_DIR), shell=_shell)
     if r.returncode == 0:
         # Show build output size
         dist = FRONTEND_DIR / "dist"
