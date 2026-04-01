@@ -17,7 +17,7 @@ Steam player count monitoring dashboard with historical data, interactive charts
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+ (for building the frontend)
+- Node.js 20.19+ or 22+ (for building the frontend — Vite 8 requires Node 20.19+)
 
 ### Setup
 
