@@ -84,6 +84,11 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
             if (cloned.tagName === 'FOOTER') {
               cloned.style.setProperty('flex-wrap', 'nowrap', 'important');
               cloned.style.setProperty('white-space', 'nowrap', 'important');
+              // Also force nowrap on child spans — modern-screenshot copies
+              // computed white-space:normal onto children, overriding inheritance.
+              for (const child of cloned.querySelectorAll('*')) {
+                (child as HTMLElement).style.setProperty('white-space', 'nowrap', 'important');
+              }
             }
             // Tooltip game names (table cells) — prevent "ARC Raiders" wrapping
             if (cloned.tagName === 'TABLE' && cloned.closest?.('[style*="pointer-events"]') === null) {
