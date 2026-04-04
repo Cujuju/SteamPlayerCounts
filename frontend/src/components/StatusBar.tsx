@@ -2,7 +2,7 @@
  * StatusBar.tsx — Polling status display + refresh / screenshot controls.
  */
 import { type Component, createSignal, onCleanup } from 'solid-js';
-import html2canvas from 'html2canvas';
+import { toPng } from 'html-to-image';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
@@ -62,72 +62,46 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
-      // html2canvas renders the DOM (including <canvas> elements like charts)
-      // to a new canvas, which we then convert to a PNG blob for the clipboard.
-      // The onclone callback resolves CSS color-mix() values that html2canvas
-      // can't parse — we walk the original and clone trees in parallel and
-      // inline browser-computed color values onto the clone elements.
-      const canvas = await html2canvas(target, {
-        scale: 2,
-        backgroundColor: '#090c10',
-        useCORS: true,
-        removeContainer: true,
-        onclone: (doc, clone) => {
-          // 1. Inline computed color values on every element so html2canvas
-          //    doesn't need to parse color-mix() from stylesheets.
-          const origEls = target.querySelectorAll('*');
-          const cloneEls = clone.querySelectorAll('*');
-          const colorProps: (keyof CSSStyleDeclaration)[] = [
-            'color', 'backgroundColor', 'boxShadow', 'textShadow',
-            'borderColor', 'outlineColor', 'background',
-          ];
-          const len = Math.min(origEls.length, cloneEls.length);
-          for (let i = 0; i < len; i++) {
-            const computed = getComputedStyle(origEls[i]);
-            const cloneStyle = (cloneEls[i] as HTMLElement).style;
-            for (const p of colorProps) {
-              const val = computed[p];
-              if (val) cloneStyle[p as any] = val as string;
-            }
-          }
 
-          // 2. Remove all SVG elements from the clone.
-          //    html2canvas serializes SVGs to data URIs and applies computed
-          //    styles containing color() which it can't parse. The SVGs are
-          //    small UI icons — removing them doesn't affect screenshot content.
-          for (const svg of clone.querySelectorAll('svg')) {
-            svg.remove();
-          }
+      // html-to-image uses SVG foreignObject — the browser handles all CSS
+      // natively, so modern functions like color-mix() work out of the box.
+      // To capture <canvas> elements (the chart), we temporarily replace
+      // them with <img> tags containing their rasterized content.
+      const canvasSwaps: { canvas: HTMLCanvasElement; img: HTMLImageElement; parent: Node }[] = [];
+      for (const cvs of target.querySelectorAll('canvas')) {
+        const canvas = cvs as HTMLCanvasElement;
+        const img = document.createElement('img');
+        try {
+          img.src = canvas.toDataURL('image/png');
+        } catch {
+          // Tainted canvas — skip, it'll render blank
+          continue;
+        }
+        img.style.cssText = `width:${canvas.offsetWidth}px;height:${canvas.offsetHeight}px;`;
+        canvas.parentNode!.replaceChild(img, canvas);
+        canvasSwaps.push({ canvas, img, parent: img.parentNode! });
+      }
 
-          // 3. Remove stylesheet rules containing unsupported color functions.
-          //    html2canvas parses CSS rules directly, so we must strip any
-          //    rules with color-mix(), color(), or other modern functions.
-          for (const sheet of doc.styleSheets) {
-            try {
-              const rules = sheet.cssRules;
-              // Walk backwards so indices stay valid as we delete
-              for (let i = rules.length - 1; i >= 0; i--) {
-                const text = rules[i].cssText;
-                if (text.includes('color-mix(') || text.includes('color(')) {
-                  sheet.deleteRule(i);
-                }
-              }
-            } catch {
-              // Cross-origin stylesheets can't be accessed — skip
-            }
-          }
-        },
-      });
+      try {
+        const dataUrl = await toPng(target, {
+          pixelRatio: 2,
+          backgroundColor: '#090c10',
+          skipFonts: true,
+          cacheBust: false,
+          filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
+        });
 
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('toBlob returned null'))),
-          'image/png',
-        );
-      });
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blob }),
-      ]);
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob }),
+        ]);
+      } finally {
+        // Restore original canvas elements
+        for (const { canvas, img, parent } of canvasSwaps) {
+          parent.replaceChild(canvas, img);
+        }
+      }
 
       setSsState('done');
       setTimeout(() => setSsState('idle'), 2000);
