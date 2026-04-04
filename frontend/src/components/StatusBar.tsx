@@ -112,25 +112,15 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
-      const fontCSS = await getFontEmbedCSS();
-
-      // Capture #root at its exact rendered dimensions — same as the
-      // original working code, just using modern-screenshot for native
-      // canvas support and font.cssText for cross-origin font embedding.
+      // Capture #root at its exact rendered dimensions. modern-screenshot
+      // handles canvas capture and font embedding automatically.
       const dataUrl = await domToPng(target, {
         scale: 2,
         backgroundColor: '#090c10',
         width: target.scrollWidth,
         height: target.scrollHeight,
         style: { overflow: 'visible', transform: 'none' },
-        font: { cssText: fontCSS },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
-        // Guard against minor font metric differences causing overflow
-        onCloneEachNode: (cloned: Node) => {
-          if (cloned instanceof HTMLElement && cloned.classList.contains('overflow-x-auto')) {
-            cloned.style.overflowX = 'hidden';
-          }
-        },
       });
 
       // Add margin by drawing the captured image onto a larger canvas
