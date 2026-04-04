@@ -61,15 +61,18 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     if (ssState() === 'capturing') return;
     setSsState('capturing');
     try {
-      const target = document.getElementById('root') ?? document.body;
+      // Capture the body — it already has 24px padding from CSS, giving
+      // natural margin around #root content. Set explicit width based on
+      // the root's width + body padding so the capture isn't viewport-wide.
+      const root = document.getElementById('root') ?? document.body;
+      const target = document.body;
+      const rootRect = root.getBoundingClientRect();
 
-      // modern-screenshot handles canvas capture, modern CSS (color-mix, etc.),
-      // and cross-origin font embedding natively — no workarounds needed.
       const dataUrl = await domToPng(target, {
         scale: 2,
         backgroundColor: '#090c10',
-        // Add margin around content so screenshot isn't clipped to edges
-        style: { padding: '24px' },
+        width: rootRect.width + 48,  // root width + body padding (24px * 2)
+        height: rootRect.height + 48,
         filter: (node: Node) => {
           const el = node as HTMLElement;
           return el.tagName !== 'IFRAME';
