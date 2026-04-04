@@ -91,31 +91,12 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
             }
           }
 
-          // 2. Strip inherited Tailwind CSS custom properties from SVG elements.
-          //    html2canvas serializes SVGs to data URIs, embedding their styles.
-          //    Tailwind v4 injects --* vars with color() values that break parsing.
+          // 2. Remove all SVG elements from the clone.
+          //    html2canvas serializes SVGs to data URIs and applies computed
+          //    styles containing color() which it can't parse. The SVGs are
+          //    small UI icons — removing them doesn't affect screenshot content.
           for (const svg of clone.querySelectorAll('svg')) {
-            const el = svg as SVGElement;
-            // Remove all CSS custom properties (--*) from inline style
-            const style = el.getAttribute('style');
-            if (style) {
-              const cleaned = style
-                .split(';')
-                .filter((s) => !s.trim().startsWith('--'))
-                .join(';');
-              el.setAttribute('style', cleaned);
-            }
-            // Also clean descendant elements inside the SVG
-            for (const child of svg.querySelectorAll('*')) {
-              const childStyle = (child as HTMLElement).getAttribute('style');
-              if (childStyle) {
-                const cleaned = childStyle
-                  .split(';')
-                  .filter((s) => !s.trim().startsWith('--'))
-                  .join(';');
-                (child as HTMLElement).setAttribute('style', cleaned);
-              }
-            }
+            svg.remove();
           }
 
           // 3. Remove stylesheet rules containing unsupported color functions.
