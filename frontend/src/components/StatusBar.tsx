@@ -28,6 +28,18 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
 
   const [ssState, setSsState] = createSignal<ScreenshotState>('idle');
 
+  // Keyboard shortcut: "s" triggers screenshot when no text input is focused
+  const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key !== 's') return;
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if ((e.target as HTMLElement)?.isContentEditable) return;
+    e.preventDefault();
+    captureScreenshot();
+  };
+  document.addEventListener('keydown', handleKeydown);
+  onCleanup(() => document.removeEventListener('keydown', handleKeydown));
+
   const countdown = () => {
     if (props.nextPollTime <= 0) return -1;
     return Math.max(0, props.nextPollTime - now());
