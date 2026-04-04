@@ -76,6 +76,12 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         height: target.scrollHeight,
         style: { overflow: 'visible', transform: 'none' },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
+        // Guard against minor font metric differences in clone causing overflow
+        onCloneEachNode: (cloned: Node) => {
+          if (cloned instanceof HTMLElement && cloned.classList.contains('overflow-x-auto')) {
+            cloned.style.overflowX = 'hidden';
+          }
+        },
       });
 
       // Add margin by compositing onto a larger canvas
