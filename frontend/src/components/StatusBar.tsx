@@ -63,130 +63,59 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
+      // Capture at devicePixelRatio — this matches the native resolution
+      // of canvas elements (Lightweight Charts uses device-pixel-content-box
+      // ResizeObserver, so canvases are always at DPR resolution).
+      // DOM text is rendered natively at this scale by modern-screenshot.
       const dpr = window.devicePixelRatio || 1;
-      const captureScale = dpr * 2;
 
-      // --- 1. Freeze visuals: overlay current canvas content as images ---
-      // This prevents the user from seeing the chart re-render at a
-      // different DPR. The overlays are excluded from the final capture.
-      const overlays: HTMLImageElement[] = [];
-      for (const cvs of target.querySelectorAll('canvas')) {
-        const canvas = cvs as HTMLCanvasElement;
-        const img = document.createElement('img');
-        try {
-          img.src = canvas.toDataURL('image/png');
-        } catch {
-          continue; // tainted canvas
-        }
-        img.dataset.ssOverlay = '1';
-        img.style.cssText = [
-          'position:absolute',
-          `left:${canvas.offsetLeft}px`,
-          `top:${canvas.offsetTop}px`,
-          `width:${canvas.offsetWidth}px`,
-          `height:${canvas.offsetHeight}px`,
-          'z-index:9999',
-          'pointer-events:none',
-        ].join(';');
-        canvas.parentElement!.style.position = 'relative';
-        canvas.parentElement!.appendChild(img);
-        overlays.push(img);
-      }
-
-      // --- 2. Override DPR and force chart re-render at capture resolution ---
-      // Lightweight Charts reads devicePixelRatio when rendering canvases.
-      // Overriding it and triggering resize makes canvases render at the
-      // target resolution natively — no upscaling needed.
-      const origDprDesc = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
-      Object.defineProperty(window, 'devicePixelRatio', {
-        get: () => captureScale,
-        configurable: true,
-      });
-      // Lightweight Charts uses ResizeObserver (autoSize:true), not window
-      // resize events. Nudge container dimensions to trigger re-render
-      // with the overridden DPR, then restore.
-      const chartContainers = target.querySelectorAll('.chart-container');
-      for (const c of chartContainers) {
-        const el = c as HTMLElement;
-        el.style.width = (el.offsetWidth - 1) + 'px';
-      }
-      await new Promise<void>((r) => requestAnimationFrame(() => r()));
-      for (const c of chartContainers) {
-        (c as HTMLElement).style.width = '';
-      }
-      // Double rAF ensures the chart has fully re-rendered at new DPR
-      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-
-      // --- 3. Capture at the target scale ---
       const dataUrl = await domToPng(target, {
-        scale: captureScale,
+        scale: dpr,
         backgroundColor: '#090c10',
         width: target.scrollWidth,
         height: target.scrollHeight,
         style: { overflow: 'visible', transform: 'none' },
-        filter: (node: Node) => {
-          const el = node as HTMLElement;
-          // Exclude overlay images and iframes from capture
-          if (el.dataset?.ssOverlay === '1') return false;
-          if (el.tagName === 'IFRAME') return false;
-          return true;
-        },
+        filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
       });
 
-      // --- 4. Restore DPR and clean up overlays ---
-      // Wrapped in a function so it runs in both success and error paths.
-      const restore = () => {
-        if (origDprDesc) {
-          Object.defineProperty(window, 'devicePixelRatio', origDprDesc);
-        } else {
-          delete (window as any).devicePixelRatio;
-        }
-        window.dispatchEvent(new Event('resize'));
-        for (const ol of overlays) ol.remove();
-      };
+      // Add margin by compositing onto a larger canvas
+      const MARGIN = 24;
+      const marginPx = Math.round(MARGIN * dpr);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width + marginPx * 2;
+      canvas.height = img.height + marginPx * 2;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#090c10';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, marginPx, marginPx);
 
-      try {
-        // --- 5. Add margin by compositing onto a larger canvas ---
-        const MARGIN = 24;
-        const marginPx = MARGIN * captureScale;
-        const finalImg = new Image();
-        await new Promise<void>((resolve, reject) => {
-          finalImg.onload = () => resolve();
-          finalImg.onerror = reject;
-          finalImg.src = dataUrl;
-        });
-        const canvas = document.createElement('canvas');
-        canvas.width = finalImg.width + marginPx * 2;
-        canvas.height = finalImg.height + marginPx * 2;
-        const ctx = canvas.getContext('2d')!;
-        ctx.fillStyle = '#090c10';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(finalImg, marginPx, marginPx);
+      // Clipboard API requires HTTPS — fall back to download on HTTP
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
+          'image/png',
+        );
+      });
 
-        // Clipboard API requires HTTPS — fall back to download on HTTP
-        const blob = await new Promise<Blob>((resolve, reject) => {
-          canvas.toBlob(
-            (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
-            'image/png',
-          );
-        });
-
-        if (navigator.clipboard?.write) {
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob }),
-          ]);
-        } else {
-          const link = document.createElement('a');
-          link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
-          link.href = canvas.toDataURL('image/png');
-          link.click();
-        }
-
-        setSsState('done');
-        setTimeout(() => setSsState('idle'), 2000);
-      } finally {
-        restore();
+      if (navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob }),
+        ]);
+      } else {
+        const link = document.createElement('a');
+        link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
       }
+
+      setSsState('done');
+      setTimeout(() => setSsState('idle'), 2000);
     } catch (err) {
       console.error('[screenshot]', err);
       setSsState('error');
