@@ -86,7 +86,6 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         const dataUrl = await toPng(target, {
           pixelRatio: 2,
           backgroundColor: '#090c10',
-          skipFonts: true,
           cacheBust: false,
           filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
         });
