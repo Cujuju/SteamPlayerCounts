@@ -16,7 +16,7 @@ import threading
 
 from fastapi import APIRouter, HTTPException, Header, Depends
 
-from server.database import get_connection
+from server.database import get_connection, get_all_games, get_db_stats
 
 router = APIRouter(prefix="/api/server")
 
@@ -63,11 +63,12 @@ def _get_status() -> dict:
     a comprehensive view of server health.
     """
     conn = get_connection()
-    from server.database import get_all_games, get_db_stats
-
-    active_games = get_all_games(conn, include_inactive=False)
-    stats = get_db_stats(conn)
-    db_size = stats.get("size_bytes", 0)
+    try:
+        active_games = get_all_games(conn, include_inactive=False)
+        stats = get_db_stats(conn)
+        db_size = stats.get("size_bytes", 0)
+    finally:
+        conn.close()
 
     # Compute uptime from start time
     uptime_s = int(time.time() - _start_time) if _start_time else 0
@@ -81,8 +82,8 @@ def _get_status() -> dict:
     next_poll_time = 0
 
     if _poller is not None:
-        polling = _poller.is_alive()
         poller_alive = _poller.is_alive()
+        polling = poller_alive
         consecutive_failures = _poller.consecutive_failures
         current_poll_interval = _poller.current_interval
         next_poll_time = _poller.next_poll_time or 0

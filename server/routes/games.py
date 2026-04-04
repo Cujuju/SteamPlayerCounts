@@ -7,9 +7,19 @@ colors not currently in use by active games.
 """
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Depends
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
-from server.database import get_connection
+from server.database import (
+    get_connection,
+    get_all_games,
+    get_active_games,
+    get_game_by_appid,
+    add_game as db_add_game,
+    reactivate_game,
+    deactivate_game,
+    reorder_games,
+)
 
 router = APIRouter(prefix="/api/games")
 
@@ -27,6 +37,18 @@ COLOR_PALETTE = [
     "#00b0ff",  # light blue
 ]
 
+
+# ── Request models ──────────────────────────────────────────────
+
+class AddGameRequest(BaseModel):
+    appid: int
+    name: str
+
+class ReorderRequest(BaseModel):
+    game_ids: list[int]
+
+
+# ── Helpers ─────────────────────────────────────────────────────
 
 def _pick_color(active_games: list[dict]) -> str:
     """Pick the first palette color not used by any active game, or cycle."""
@@ -58,6 +80,8 @@ def _fetch_developer(appid: int) -> str | None:
     return None
 
 
+# ── Routes ──────────────────────────────────────────────────────
+
 @router.get("")
 def list_games(include_inactive: bool = False):
     """
@@ -67,87 +91,69 @@ def list_games(include_inactive: bool = False):
     to also include soft-deleted games.
     """
     conn = get_connection()
-    from server.database import get_all_games
-
-    games = get_all_games(conn, include_inactive=include_inactive)
-    return games
+    try:
+        return get_all_games(conn, include_inactive=include_inactive)
+    finally:
+        conn.close()
 
 
 @router.post("")
-def add_game(body: dict):
+def add_game(body: AddGameRequest):
     """
     Add a new game to track by Steam appid.
-
-    Body: {appid: int, name: str}
 
     If the appid was previously soft-deleted, it is reactivated instead
     of creating a duplicate. Returns 409 if the appid is already active.
     """
-    appid = body.get("appid")
-    name = body.get("name")
-    if appid is None or name is None:
-        raise HTTPException(status_code=400, detail="appid and name are required")
-
     conn = get_connection()
-    from server.database import (
-        get_game_by_appid,
-        reactivate_game,
-        get_all_games,
-        add_game as db_add_game,
-    )
+    try:
+        # Check if appid already exists (active or inactive).
+        existing = get_game_by_appid(conn, body.appid)
+        if existing:
+            if existing["active"]:
+                raise HTTPException(status_code=409, detail="Game already tracked")
+            # Reactivate the soft-deleted game
+            return reactivate_game(conn, existing["id"])
 
-    # Check if appid already exists (active or inactive).
-    # get_game_by_appid searches all games regardless of active status.
-    existing = get_game_by_appid(conn, appid)
-    if existing:
-        if existing["active"]:
-            raise HTTPException(status_code=409, detail="Game already tracked")
-        # Reactivate the soft-deleted game
-        game = reactivate_game(conn, existing["id"])
-        return game
+        # Fetch developer info from Steam (best-effort)
+        developer = _fetch_developer(body.appid)
 
-    # Fetch developer info from Steam (best-effort)
-    developer = _fetch_developer(appid)
+        # Assign a color from the palette
+        active = get_all_games(conn, include_inactive=False)
+        color = _pick_color(active)
 
-    # Assign a color from the palette
-    active_games = get_all_games(conn, include_inactive=False)
-    color = _pick_color(active_games)
-
-    # Insert into database
-    game = db_add_game(conn, appid=appid, name=name, developer=developer, color=color)
-    return game
+        # Insert into database
+        return db_add_game(conn, appid=body.appid, name=body.name, developer=developer, color=color)
+    finally:
+        conn.close()
 
 
 @router.post("/{game_id}/reactivate")
 def reactivate_game_endpoint(game_id: int):
     """Reactivate a soft-deleted game. Returns 404 if the game doesn't exist."""
     conn = get_connection()
-    from server.database import reactivate_game
-
-    game = reactivate_game(conn, game_id)
-    if game is None:
-        raise HTTPException(status_code=404, detail="Game not found")
-    return game
+    try:
+        game = reactivate_game(conn, game_id)
+        if game is None:
+            raise HTTPException(status_code=404, detail="Game not found")
+        return game
+    finally:
+        conn.close()
 
 
 @router.post("/reorder")
-def reorder_games_endpoint(body: dict):
+def reorder_games_endpoint(body: ReorderRequest):
     """
     Set the display order for tracked games.
 
-    Body: {game_ids: [3, 1, 2]}
     Each game ID's position in the array becomes its sort_order.
     """
-    game_ids = body.get("game_ids")
-    if not game_ids or not isinstance(game_ids, list):
-        raise HTTPException(status_code=400, detail="game_ids array is required")
-
     conn = get_connection()
-    from server.database import reorder_games, get_active_games
-
-    reorder_games(conn, game_ids)
-    # Return the updated active games list
-    return get_active_games(conn)
+    try:
+        reorder_games(conn, body.game_ids)
+        return get_active_games(conn)
+    finally:
+        conn.close()
 
 
 @router.delete("/{game_id}")
@@ -159,9 +165,10 @@ def delete_game(game_id: int):
     Returns 404 if the game doesn't exist.
     """
     conn = get_connection()
-    from server.database import deactivate_game
-
-    game = deactivate_game(conn, game_id)
-    if game is None:
-        raise HTTPException(status_code=404, detail="Game not found")
-    return game
+    try:
+        game = deactivate_game(conn, game_id)
+        if game is None:
+            raise HTTPException(status_code=404, detail="Game not found")
+        return game
+    finally:
+        conn.close()

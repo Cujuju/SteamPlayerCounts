@@ -19,6 +19,12 @@ import { fetchHistory } from '../lib/api';
 import type { Game, HistoryPoint } from '../lib/api';
 import { getTimeRangeStart, type TimePreset } from '../lib/utils';
 
+// Chart theme colors — must be hex strings (Lightweight Charts doesn't support CSS vars).
+// Keep in sync with index.css theme tokens.
+const CHART_BG = '#0d1117';     // --panel
+const CHART_TEXT = '#c9d4e0';   // --text
+const CHART_GRID = '#1c2a3a';   // --border
+
 /** Tooltip entry for a single series at the crosshair position. */
 interface TooltipEntry {
   name: string;
@@ -265,19 +271,19 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                 });
               }}
               layout={{
-                background: { color: '#0d1117' },
-                textColor: '#c9d4e0',
+                background: { color: CHART_BG },
+                textColor: CHART_TEXT,
                 fontFamily: "'Share Tech Mono', monospace",
                 fontSize: 11,
                 attributionLogo: false,
               }}
               grid={{
-                vertLines: { color: '#1c2a3a' },
-                horzLines: { color: '#1c2a3a' },
+                vertLines: { color: CHART_GRID },
+                horzLines: { color: CHART_GRID },
               }}
               crosshair={{
-                horzLine: { color: '#1c2a3a', labelBackgroundColor: '#0d1117' },
-                vertLine: { color: '#1c2a3a', labelBackgroundColor: '#0d1117' },
+                horzLine: { color: CHART_GRID, labelBackgroundColor: CHART_BG },
+                vertLine: { color: CHART_GRID, labelBackgroundColor: CHART_BG },
               }}
               localization={{
                 priceFormatter: (price: number) => Math.round(price).toLocaleString(),
@@ -288,12 +294,12 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                 },
               }}
               timeScale={{
-                borderColor: '#1c2a3a',
+                borderColor: CHART_GRID,
                 timeVisible: true,
                 secondsVisible: false,
               }}
               rightPriceScale={{
-                borderColor: '#1c2a3a',
+                borderColor: CHART_GRID,
               }}
             >
               <For each={props.games}>

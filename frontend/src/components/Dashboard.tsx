@@ -9,6 +9,7 @@ import {
   type Component,
   createResource,
   createSignal,
+  createMemo,
   onCleanup,
   For,
   Show,
@@ -131,31 +132,34 @@ export const Dashboard: Component = () => {
   /** Active games list. */
   const activeGames = (): Game[] => games.latest ?? [];
 
-  /** Total player count across all games. */
-  const totalPlayers = () => liveCounts().reduce((s, c) => s + c.player_count, 0);
+  /** Total player count across all games (cached). */
+  const totalPlayers = createMemo(() =>
+    liveCounts().reduce((s, c) => s + c.player_count, 0),
+  );
 
-  /** Max player count (for bar normalization). */
-  const maxPlayers = () => Math.max(...liveCounts().map((c) => c.player_count), 1);
+  /** Max player count for bar normalization (cached). */
+  const maxPlayers = createMemo(() =>
+    Math.max(...liveCounts().map((c) => c.player_count), 1),
+  );
 
-  /** Counts ordered by the games' sort_order (user-defined display order). */
-  const sortedCounts = () => {
-    const games = activeGames();
-    // Build a position map from game ID → sort index
+  /** Counts ordered by the games' sort_order (cached). */
+  const sortedCounts = createMemo(() => {
+    const g = activeGames();
     const orderMap = new Map<number, number>();
-    games.forEach((g, i) => orderMap.set(g.id, i));
+    g.forEach((game, i) => orderMap.set(game.id, i));
     return [...liveCounts()].sort(
       (a, b) => (orderMap.get(a.game_id) ?? 999) - (orderMap.get(b.game_id) ?? 999),
     );
-  };
+  });
 
-  /** Lookup map from game_id to Game, for getting developer info. */
-  const gamesById = (): Record<number, Game> => {
+  /** Lookup map from game_id → Game (cached). */
+  const gamesById = createMemo((): Record<number, Game> => {
     const map: Record<number, Game> = {};
     for (const g of activeGames()) {
       map[g.id] = g;
     }
     return map;
-  };
+  });
 
   /* ── Callbacks for child components ──────────────────────── */
 

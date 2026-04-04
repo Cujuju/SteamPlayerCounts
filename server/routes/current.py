@@ -7,7 +7,7 @@ data point for every active game, used by the frontend's live display.
 
 from fastapi import APIRouter
 
-from server.database import get_connection
+from server.database import get_connection, get_latest_counts
 
 router = APIRouter(prefix="/api/games")
 
@@ -22,7 +22,7 @@ def get_current_counts():
     refresh the live player count display.
     """
     conn = get_connection()
-    from server.database import get_latest_counts
-
-    counts = get_latest_counts(conn)
-    return counts
+    try:
+        return get_latest_counts(conn)
+    finally:
+        conn.close()

@@ -31,26 +31,27 @@
 }
 
 /* ============================================================
-   CSS custom properties (for use in inline styles / JS)
+   Short aliases for inline styles / JS — references @theme values
+   so colors are defined once. Tailwind classes use --color-* directly.
    ============================================================ */
 @layer base {
   :root {
-    --bg:      #090c10;
-    --panel:   #0d1117;
-    --border:  #1c2a3a;
-    --cyan:    #00e5ff;
-    --green:   #39ff14;
-    --red:     #ff1744;
-    --text:    #c9d4e0;
-    --dim:     #4a5568;
-    --mono:    'Share Tech Mono', monospace;
-    --sans:    'Rajdhani', sans-serif;
-    --arc:     #ff6d00;
-    --arc-hi:  #ff9a40;
-    --mrt:     #00e5ff;
-    --mrt-lo:  #00b8d4;
-    --d2:      #b388ff;
-    --d2-lo:   #7c4dff;
+    --bg:      var(--color-bg);
+    --panel:   var(--color-panel);
+    --border:  var(--color-border);
+    --cyan:    var(--color-cyan);
+    --green:   var(--color-green);
+    --red:     var(--color-red);
+    --text:    var(--color-text);
+    --dim:     var(--color-dim);
+    --mono:    var(--font-mono);
+    --sans:    var(--font-sans);
+    --arc:     var(--color-arc);
+    --arc-hi:  var(--color-arc-hi);
+    --mrt:     var(--color-mrt);
+    --mrt-lo:  var(--color-mrt-lo);
+    --d2:      var(--color-d2);
+    --d2-lo:   var(--color-d2-lo);
   }
 
   body {

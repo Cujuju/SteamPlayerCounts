@@ -95,7 +95,7 @@ export const GameSearch: Component<GameSearchProps> = (props) => {
           <div
             class="w-full max-w-lg max-h-[80vh] flex flex-col max-sm:max-w-none max-sm:max-h-full max-sm:h-full max-sm:rounded-none"
             style={{
-              background: '#111921',
+              background: 'var(--panel)',
               border: '1px solid var(--cyan)',
               'border-radius': '4px',
               'box-shadow': '0 8px 32px rgba(0,0,0,.9)',

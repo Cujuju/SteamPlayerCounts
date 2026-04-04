@@ -2,7 +2,7 @@
  * StatusBar.tsx — Polling status display + refresh / screenshot controls.
  */
 import { type Component, createSignal, onCleanup } from 'solid-js';
-import { domToPng } from 'modern-screenshot';
+import { captureAndSave } from '../lib/screenshot';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
@@ -63,93 +63,7 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
-      // Capture at devicePixelRatio — this matches the native resolution
-      // of canvas elements (Lightweight Charts uses device-pixel-content-box
-      // ResizeObserver, so canvases are always at DPR resolution).
-      // DOM text is rendered natively at this scale by modern-screenshot.
-      const dpr = window.devicePixelRatio || 1;
-
-      // Don't pass width/height — modern-screenshot sets them as !important
-      // on the clone, overriding the natural responsive CSS and causing
-      // the layout to render narrower than the live page.
-      const dataUrl = await domToPng(target, {
-        scale: dpr * 2,
-        backgroundColor: '#090c10',
-        style: { overflow: 'visible', transform: 'none' },
-        filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
-        onCloneEachNode: (cloned: Node) => {
-          if (cloned instanceof HTMLElement) {
-            // SVG foreignObject renders text slightly wider than regular HTML.
-            // Prevent wrapping on elements that are tight on space.
-            if (cloned.tagName === 'FOOTER') {
-              cloned.style.setProperty('flex-wrap', 'nowrap', 'important');
-              cloned.style.setProperty('white-space', 'nowrap', 'important');
-              // Also force nowrap on child spans — modern-screenshot copies
-              // computed white-space:normal onto children, overriding inheritance.
-              for (const child of cloned.querySelectorAll('*')) {
-                (child as HTMLElement).style.setProperty('white-space', 'nowrap', 'important');
-              }
-            }
-            // Tooltip game names (table cells) — prevent "ARC Raiders" wrapping
-            if (cloned.tagName === 'TABLE' && cloned.closest?.('[style*="pointer-events"]') === null) {
-              // Can't use closest on detached clone — check parent styles
-            }
-            if (cloned.tagName === 'TD' || cloned.tagName === 'TH') {
-              cloned.style.setProperty('white-space', 'nowrap', 'important');
-            }
-            // Prevent table overflow scrollbars
-            if (cloned.classList.contains('overflow-x-auto')) {
-              cloned.style.setProperty('overflow', 'hidden', 'important');
-            }
-          }
-        },
-        // Hide the scanline overlay (body::before) in the clone
-        onCloneNode: (cloned: Node) => {
-          if (cloned instanceof HTMLElement) {
-            const style = cloned.ownerDocument.createElement('style');
-            style.textContent = '*::before { background: none !important; }';
-            cloned.prepend(style);
-          }
-        },
-      });
-
-      // Add margin by compositing onto a larger canvas
-      const MARGIN = 24;
-      const captureScale = dpr * 2;
-      const marginPx = Math.round(MARGIN * captureScale);
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = reject;
-        img.src = dataUrl;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width + marginPx * 2;
-      canvas.height = img.height + marginPx * 2;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#090c10';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, marginPx, marginPx);
-
-      // Clipboard API requires HTTPS — fall back to download on HTTP
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
-          'image/png',
-        );
-      });
-
-      if (navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'image/png': blob }),
-        ]);
-      } else {
-        const link = document.createElement('a');
-        link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-      }
-
+      await captureAndSave(target);
       setSsState('done');
       setTimeout(() => setSsState('idle'), 2000);
     } catch (err) {
