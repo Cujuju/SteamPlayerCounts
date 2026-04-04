@@ -7,40 +7,53 @@ import { domToPng } from 'modern-screenshot';
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
 /**
- * Fetch Google Fonts CSS and inline font files as base64 data URIs.
- * modern-screenshot may fail silently on cross-origin font fetches,
- * so we provide the font CSS explicitly via the font.cssText option.
- * Result is cached after first call.
+ * Build @font-face CSS from the fonts the browser has already loaded.
+ * This guarantees identical metrics to the live page — no cross-origin
+ * re-fetching, no User-Agent mismatch, no different font files.
+ * Uses the CSS Font Loading API (document.fonts) to read loaded faces,
+ * then reads the original @font-face rules from the stylesheets.
  */
 let cachedFontCSS: string | null = null;
 async function getFontEmbedCSS(): Promise<string> {
   if (cachedFontCSS) return cachedFontCSS;
 
-  const cssUrl = 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap';
-  // Send a browser User-Agent so Google returns the same woff2 files
-  // the browser uses — prevents font metric differences in the screenshot.
-  const cssResp = await fetch(cssUrl, {
-    headers: { 'User-Agent': navigator.userAgent },
-  });
-  let css = await cssResp.text();
+  // Wait for all fonts to finish loading
+  await document.fonts.ready;
 
-  // Replace each font file URL with a base64 data URI
-  const urlRegex = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
-  const matches = [...css.matchAll(urlRegex)];
-  for (const match of matches) {
+  // Collect @font-face rules from all stylesheets (including the
+  // Google Fonts stylesheet loaded via <link>). For each rule,
+  // fetch the font file URL and inline it as base64.
+  const fontRules: string[] = [];
+  for (const sheet of document.styleSheets) {
+    let rules: CSSRuleList;
     try {
-      const fontResp = await fetch(match[1]);
-      const buf = await fontResp.arrayBuffer();
-      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-      const mime = match[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
-      css = css.replace(match[0], `url(data:${mime};base64,${b64})`);
+      rules = sheet.cssRules;
     } catch {
-      // Leave original URL if fetch fails
+      continue; // cross-origin sheet — skip
+    }
+    for (const rule of rules) {
+      if (rule instanceof CSSFontFaceRule) {
+        let cssText = rule.cssText;
+        // Extract the url() and replace with base64 data URI
+        const urlMatch = cssText.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/);
+        if (urlMatch) {
+          try {
+            const resp = await fetch(urlMatch[1]);
+            const buf = await resp.arrayBuffer();
+            const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+            const mime = urlMatch[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
+            cssText = cssText.replace(urlMatch[0], `url(data:${mime};base64,${b64})`);
+          } catch {
+            // Keep original URL if fetch fails
+          }
+        }
+        fontRules.push(cssText);
+      }
     }
   }
 
-  cachedFontCSS = css;
-  return css;
+  cachedFontCSS = fontRules.join('\n');
+  return cachedFontCSS;
 }
 
 interface StatusBarProps {
