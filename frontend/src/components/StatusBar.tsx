@@ -106,19 +106,22 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         scale: 2,
         backgroundColor: '#090c10',
         width: rootRect.width + 48,
-        height: root.scrollHeight + 48,
+        height: target.scrollHeight,
         font: { cssText: fontCSS },
         features: { copyScrollbar: false },
         filter: (node: Node) => {
           const el = node as HTMLElement;
           return el.tagName !== 'IFRAME';
         },
-        onCloneNode: (cloned: Node) => {
-          // Hide horizontal scrollbars on cloned overflow containers
+        onCloneEachNode: (cloned: Node) => {
+          // Hide scrollbars on cloned overflow containers
           if (cloned instanceof HTMLElement) {
             const style = getComputedStyle(cloned);
             if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
               cloned.style.overflowX = 'hidden';
+            }
+            if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+              cloned.style.overflowY = 'hidden';
             }
           }
         },
