@@ -2,42 +2,9 @@
  * StatusBar.tsx — Polling status display + refresh / screenshot controls.
  */
 import { type Component, createSignal, onCleanup } from 'solid-js';
-import { toPng } from 'html-to-image';
+import { domToPng } from 'modern-screenshot';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
-
-/**
- * Build @font-face CSS with embedded base64 font data for screenshot use.
- * html-to-image can't access cross-origin Google Fonts, so we fetch the
- * font files and encode them inline at capture time.
- */
-let cachedFontCSS: string | null = null;
-async function getFontEmbedCSS(): Promise<string> {
-  if (cachedFontCSS) return cachedFontCSS;
-
-  // Fetch the Google Fonts CSS (request woff2 via user-agent hint)
-  const cssUrl = 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap';
-  const cssResp = await fetch(cssUrl);
-  let css = await cssResp.text();
-
-  // Find all url() references and replace with base64 data URIs
-  const urlRegex = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
-  const matches = [...css.matchAll(urlRegex)];
-  for (const match of matches) {
-    try {
-      const fontResp = await fetch(match[1]);
-      const buf = await fontResp.arrayBuffer();
-      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-      const mime = match[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
-      css = css.replace(match[0], `url(data:${mime};base64,${b64})`);
-    } catch {
-      // If a font file fails, leave the original URL
-    }
-  }
-
-  cachedFontCSS = css;
-  return css;
-}
 
 interface StatusBarProps {
   lastUpdated: number;
@@ -93,75 +60,23 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
   const captureScreenshot = async () => {
     if (ssState() === 'capturing') return;
     setSsState('capturing');
-
-    // Track all DOM mutations so we can restore them in one place
-    const restoreFns: (() => void)[] = [];
-
     try {
       const target = document.getElementById('root') ?? document.body;
 
-      // --- 1. Embed Google Fonts as base64 ---
-      // html-to-image serializes DOM into SVG foreignObject. Cross-origin
-      // fonts from Google CDN aren't accessible, so we fetch + base64 them.
-      const fontCSS = await getFontEmbedCSS();
-
-      // --- 2. Replace <canvas> with <img> ---
-      // html-to-image clones the DOM, but cloned canvases lose their drawn
-      // content. We rasterize each canvas to a PNG data URL and swap in an
-      // <img> with only the essential positioning attributes copied.
-      for (const canvas of target.querySelectorAll('canvas')) {
-        const cvs = canvas as HTMLCanvasElement;
-        let dataUrl: string;
-        try {
-          dataUrl = cvs.toDataURL('image/png');
-        } catch {
-          continue; // tainted canvas — skip
-        }
-
-        const img = document.createElement('img');
-        img.src = dataUrl;
-
-        // Copy only the attributes that matter for layout — NOT cssText
-        // which dumps 300+ properties and breaks rendering.
-        const rect = cvs.getBoundingClientRect();
-        const cs = getComputedStyle(cvs);
-        img.style.position = cs.position;
-        img.style.left = cs.left;
-        img.style.top = cs.top;
-        img.style.width = `${rect.width}px`;
-        img.style.height = `${rect.height}px`;
-        img.style.display = 'block';
-
-        const parent = cvs.parentNode!;
-        parent.replaceChild(img, cvs);
-        restoreFns.push(() => parent.replaceChild(cvs, img));
-      }
-
-      // --- 3. Hide scrollbars ---
-      // Target specific containers that use overflow-x: auto (the data table).
-      for (const el of target.querySelectorAll('.overflow-x-auto')) {
-        const htmlEl = el as HTMLElement;
-        const prev = htmlEl.style.overflowX;
-        htmlEl.style.overflowX = 'hidden';
-        restoreFns.push(() => { htmlEl.style.overflowX = prev; });
-      }
-
-      // --- 4. Add margin ---
-      // Temporarily wrap content with padding so the screenshot has breathing room.
-      const prevPad = target.style.padding;
-      target.style.padding = '24px';
-      restoreFns.push(() => { target.style.padding = prevPad; });
-
-      // --- 5. Capture ---
-      const dataUrl = await toPng(target, {
-        pixelRatio: 2,
+      // modern-screenshot handles canvas capture, modern CSS (color-mix, etc.),
+      // and cross-origin font embedding natively — no workarounds needed.
+      const dataUrl = await domToPng(target, {
+        scale: 2,
         backgroundColor: '#090c10',
-        cacheBust: false,
-        fontEmbedCSS: fontCSS,
-        filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
+        // Add margin around content so screenshot isn't clipped to edges
+        style: { padding: '24px' },
+        filter: (node: Node) => {
+          const el = node as HTMLElement;
+          return el.tagName !== 'IFRAME';
+        },
       });
 
-      // --- 6. Save result ---
+      // Clipboard API requires HTTPS — fall back to download on HTTP
       if (navigator.clipboard?.write) {
         const res = await fetch(dataUrl);
         const blob = await res.blob();
@@ -181,11 +96,6 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       console.error('[screenshot]', err);
       setSsState('error');
       setTimeout(() => setSsState('idle'), 2500);
-    } finally {
-      // Restore ALL DOM mutations in reverse order
-      for (let i = restoreFns.length - 1; i >= 0; i--) {
-        restoreFns[i]();
-      }
     }
   };
 
