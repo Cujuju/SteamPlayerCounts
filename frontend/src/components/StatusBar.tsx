@@ -79,13 +79,20 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
         onCloneEachNode: (cloned: Node) => {
           if (cloned instanceof HTMLElement) {
-            // Prevent footer text from wrapping (needs !important to
-            // override the Tailwind flex-wrap class copied to the clone)
+            // SVG foreignObject renders text slightly wider than regular HTML.
+            // Prevent wrapping on elements that are tight on space.
             if (cloned.tagName === 'FOOTER') {
               cloned.style.setProperty('flex-wrap', 'nowrap', 'important');
+              cloned.style.setProperty('white-space', 'nowrap', 'important');
             }
-            // Prevent table overflow scrollbars (overflow-x-auto also
-            // causes overflow-y:auto as a computed side effect)
+            // Tooltip game names (table cells) — prevent "ARC Raiders" wrapping
+            if (cloned.tagName === 'TABLE' && cloned.closest?.('[style*="pointer-events"]') === null) {
+              // Can't use closest on detached clone — check parent styles
+            }
+            if (cloned.tagName === 'TD' || cloned.tagName === 'TH') {
+              cloned.style.setProperty('white-space', 'nowrap', 'important');
+            }
+            // Prevent table overflow scrollbars
             if (cloned.classList.contains('overflow-x-auto')) {
               cloned.style.setProperty('overflow', 'hidden', 'important');
             }
