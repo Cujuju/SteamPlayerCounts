@@ -72,6 +72,7 @@ export const DataTable: Component<DataTableProps> = (props) => {
             <tr>
               <Th>Game</Th>
               <Th>Current Players</Th>
+              <Th>All-Time Low</Th>
               <Th>All-Time Peak</Th>
               <Th class="hidden sm:table-cell">Share</Th>
               <Th>AppID</Th>
@@ -121,7 +122,14 @@ export const DataTable: Component<DataTableProps> = (props) => {
                       </span>
                     </td>
 
-                    {/* Peak */}
+                    {/* All-Time Low */}
+                    <td class="px-5 py-[15px] text-[13px] align-middle max-sm:px-3 max-sm:py-2.5">
+                      <span style={{ color: 'var(--dim)' }}>
+                        {count.trough_count < 2147483647 ? formatNumber(count.trough_count) : '—'}
+                      </span>
+                    </td>
+
+                    {/* All-Time Peak */}
                     <td class="px-5 py-[15px] text-[13px] align-middle max-sm:px-3 max-sm:py-2.5">
                       <span style={{ color: 'var(--text)' }}>
                         {formatNumber(count.peak_count)}

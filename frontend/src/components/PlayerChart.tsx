@@ -9,6 +9,7 @@ import {
   createSignal,
   createResource,
   createEffect,
+  createMemo,
   onCleanup,
   For,
   Show,
@@ -46,6 +47,9 @@ const PRESETS: TimePreset[] = ['1h', '6h', '24h', '7d', '30d', 'all'];
 export const PlayerChart: Component<PlayerChartProps> = (props) => {
   const [preset, setPreset] = createSignal<TimePreset>('24h');
   const [tooltipEntries, setTooltipEntries] = createSignal<TooltipEntry[]>([]);
+  const [crosshairActive, setCrosshairActive] = createSignal(false);
+  // Track visible time range for computing viewport H/L
+  const [visibleRange, setVisibleRange] = createSignal<{ from: number; to: number } | null>(null);
   let chartApi: IChartApi | undefined;
 
   // Map game ID → series API so we can read values from crosshair events
@@ -113,6 +117,27 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
       value: p.v,
     }));
   };
+
+  /** Viewport H/L entries — shown when crosshair is not active. */
+  const viewportHLEntries = createMemo((): Omit<TooltipEntry, 'value'>[] => {
+    const range = visibleRange();
+    const data = mergedData();
+    if (!range) return [];
+    return props.games.map((game) => {
+      const points = data[String(game.id)] ?? [];
+      let high = 0;
+      let low = Infinity;
+      // Filter to visible range
+      for (const p of points) {
+        if (p.t >= range.from && p.t <= range.to) {
+          if (p.v > high) high = p.v;
+          if (p.v < low) low = p.v;
+        }
+      }
+      if (low === Infinity) low = 0;
+      return { name: game.name, color: game.color, high, low };
+    });
+  });
 
   /** Prefetch data adjacent to the current loaded range when user scrolls near an edge. */
   function schedulePrefetch(visibleStart: number, visibleEnd: number) {
@@ -233,6 +258,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                   const from = typeof range.from === 'number' ? range.from : 0;
                   const to = typeof range.to === 'number' ? range.to : 0;
                   if (from > 0 && to > 0) {
+                    setVisibleRange({ from, to });
                     schedulePrefetch(from, to);
                   }
                 });
@@ -241,8 +267,10 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                 chart.subscribeCrosshairMove((param) => {
                   if (!param.time || param.seriesData.size === 0) {
                     setTooltipEntries([]);
+                    setCrosshairActive(false);
                     return;
                   }
+                  setCrosshairActive(true);
                   const entries: TooltipEntry[] = [];
                   const data = mergedData();
                   for (const game of props.games) {
@@ -330,8 +358,9 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
               </For>
             </TimeChart>
 
-            {/* Pinned tooltip — top-left overlay showing all series values at crosshair */}
-            <Show when={tooltipEntries().length > 0}>
+            {/* Pinned tooltip — top-left overlay.
+                Shows crosshair values when hovering, viewport H/L when idle. */}
+            <Show when={crosshairActive() ? tooltipEntries().length > 0 : viewportHLEntries().length > 0}>
               <div
                 style={{
                   position: 'absolute',
@@ -348,52 +377,47 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                   'line-height': '1.6',
                 }}
               >
-                {/* Table layout for column-aligned H/L values */}
                 <table style={{ 'border-collapse': 'collapse' }}>
-                  <For each={tooltipEntries()}>
-                    {(entry) => (
-                      <tr>
-                        {/* Color swatch */}
-                        <td style={{ 'padding-right': '6px', 'vertical-align': 'middle' }}>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              width: '8px',
-                              height: '8px',
-                              'border-radius': '2px',
-                              background: entry.color,
-                            }}
-                          />
-                        </td>
-                        {/* Game name */}
-                        <td style={{ color: 'var(--dim)', 'padding-right': '12px' }}>
-                          {entry.name}
-                        </td>
-                        {/* Current value — right-aligned */}
-                        <td style={{ color: entry.color, 'text-align': 'right', 'padding-right': '4px' }}>
-                          {Math.round(entry.value).toLocaleString()}
-                        </td>
-                        {/* Open paren */}
-                        <td style={{ color: 'var(--dim)' }}>(</td>
-                        {/* H label */}
-                        <td style={{ color: 'rgba(255,255,255,0.45)' }}>H</td>
-                        {/* High value — right-aligned */}
-                        <td style={{ color: entry.color, 'text-align': 'right' }}>
-                          {Math.round(entry.high).toLocaleString()}
-                        </td>
-                        {/* Comma separator */}
-                        <td style={{ color: 'var(--dim)', 'padding-right': '2px' }}>,</td>
-                        {/* L label */}
-                        <td style={{ color: 'rgba(255,255,255,0.45)' }}>L</td>
-                        {/* Low value — right-aligned */}
-                        <td style={{ color: entry.color, 'text-align': 'right' }}>
-                          {Math.round(entry.low).toLocaleString()}
-                        </td>
-                        {/* Close paren */}
-                        <td style={{ color: 'var(--dim)' }}>)</td>
-                      </tr>
-                    )}
-                  </For>
+                  <Show when={crosshairActive()} fallback={
+                    /* Viewport H/L — no current value, just H and L */
+                    <For each={viewportHLEntries()}>
+                      {(entry) => (
+                        <tr>
+                          <td style={{ 'padding-right': '6px', 'vertical-align': 'middle' }}>
+                            <span style={{ display: 'inline-block', width: '8px', height: '8px', 'border-radius': '2px', background: entry.color }} />
+                          </td>
+                          <td style={{ color: 'var(--dim)', 'padding-right': '12px' }}>{entry.name}</td>
+                          <td style={{ color: 'rgba(255,255,255,0.45)' }}>H</td>
+                          <td style={{ color: entry.color, 'text-align': 'right' }}>{Math.round(entry.high).toLocaleString()}</td>
+                          <td style={{ color: 'var(--dim)', 'padding-right': '2px' }}>,</td>
+                          <td style={{ color: 'rgba(255,255,255,0.45)' }}>L</td>
+                          <td style={{ color: entry.color, 'text-align': 'right' }}>{Math.round(entry.low).toLocaleString()}</td>
+                        </tr>
+                      )}
+                    </For>
+                  }>
+                    {/* Crosshair active — show current value + H/L */}
+                    <For each={tooltipEntries()}>
+                      {(entry) => (
+                        <tr>
+                          <td style={{ 'padding-right': '6px', 'vertical-align': 'middle' }}>
+                            <span style={{ display: 'inline-block', width: '8px', height: '8px', 'border-radius': '2px', background: entry.color }} />
+                          </td>
+                          <td style={{ color: 'var(--dim)', 'padding-right': '12px' }}>{entry.name}</td>
+                          <td style={{ color: entry.color, 'text-align': 'right', 'padding-right': '4px' }}>
+                            {Math.round(entry.value).toLocaleString()}
+                          </td>
+                          <td style={{ color: 'var(--dim)' }}>(</td>
+                          <td style={{ color: 'rgba(255,255,255,0.45)' }}>H</td>
+                          <td style={{ color: entry.color, 'text-align': 'right' }}>{Math.round(entry.high).toLocaleString()}</td>
+                          <td style={{ color: 'var(--dim)', 'padding-right': '2px' }}>,</td>
+                          <td style={{ color: 'rgba(255,255,255,0.45)' }}>L</td>
+                          <td style={{ color: entry.color, 'text-align': 'right' }}>{Math.round(entry.low).toLocaleString()}</td>
+                          <td style={{ color: 'var(--dim)' }}>)</td>
+                        </tr>
+                      )}
+                    </For>
+                  </Show>
                 </table>
               </div>
             </Show>

@@ -19,7 +19,7 @@ DB_PATH: str = os.environ.get(
 )
 
 # Current schema version — bump this when adding migrations
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +151,34 @@ def _migrate_v3_add_sort_order(conn: sqlite3.Connection) -> None:
     logger.info("Migration v3: added sort_order column to games (%d games ordered)", len(rows))
 
 
+def _migrate_v4_add_trough_count(conn: sqlite3.Connection) -> None:
+    """
+    Migration v4: add trough_count column to games table.
+
+    Tracks the all-time lowest player count for each game.
+    Initialized to MAX int so the first real count wins via MIN().
+    Backfilled from existing player_counts data.
+    """
+    import logging
+    logger = logging.getLogger("steam_poller")
+
+    conn.execute(
+        "ALTER TABLE games ADD COLUMN trough_count INTEGER NOT NULL DEFAULT 2147483647"
+    )
+
+    # Backfill from existing data — set trough to the minimum recorded count
+    conn.execute("""
+        UPDATE games SET trough_count = COALESCE(
+            (SELECT MIN(player_count) FROM player_counts WHERE player_counts.game_id = games.id),
+            2147483647
+        )
+    """)
+    conn.commit()
+
+    count = conn.execute("SELECT COUNT(*) FROM games").fetchone()[0]
+    logger.info("Migration v4: added trough_count column to games (%d games backfilled)", count)
+
+
 def _apply_migrations(conn: sqlite3.Connection) -> None:
     """
     Run migrations sequentially from the current user_version up to
@@ -164,6 +192,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         # 1: initial schema — handled by CREATE TABLE IF NOT EXISTS
         2: _migrate_v2_reject_zero_counts,
         3: _migrate_v3_add_sort_order,
+        4: _migrate_v4_add_trough_count,
     }
 
     for target in range(current + 1, SCHEMA_VERSION + 1):
@@ -379,6 +408,23 @@ def update_peak_count(
     conn.commit()
 
 
+def update_trough_count(
+    conn: sqlite3.Connection,
+    game_id: int,
+    count: int,
+) -> None:
+    """
+    Atomically update a game's trough_count — only lowers it, never raises.
+
+    Uses MIN(trough_count, ?) so concurrent calls are safe.
+    """
+    conn.execute(
+        "UPDATE games SET trough_count = MIN(trough_count, ?) WHERE id = ?",
+        (count, game_id),
+    )
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------
 # Player count reads
 # ---------------------------------------------------------------------------
@@ -397,6 +443,7 @@ def get_latest_counts(conn: sqlite3.Connection) -> list[dict]:
                g.name,
                g.color,
                g.peak_count,
+               g.trough_count,
                pc.player_count,
                pc.timestamp
           FROM games g
@@ -408,7 +455,7 @@ def get_latest_counts(conn: sqlite3.Connection) -> list[dict]:
                     WHERE pc2.game_id = g.id
                )
          WHERE g.active = 1
-         ORDER BY g.name
+         ORDER BY g.sort_order, g.name
         """
     ).fetchall()
     return _rows_to_dicts(rows)

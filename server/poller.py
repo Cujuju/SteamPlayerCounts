@@ -23,6 +23,7 @@ from server.database import (
     get_connection,
     insert_player_counts,
     update_peak_count,
+    update_trough_count,
 )
 
 logger = logging.getLogger("steam_poller")
@@ -337,7 +338,7 @@ class Poller:
         self, results: list[tuple[int, int, int]]
     ) -> None:
         """
-        Batch-insert player counts and update peak counts.
+        Batch-insert player counts and update peak/trough counts.
 
         Args:
             results: List of (game_id, player_count, timestamp) tuples.
@@ -347,9 +348,10 @@ class Poller:
         try:
             insert_player_counts(conn, results)
 
-            # Check each result against the stored peak and update if exceeded.
+            # Update peak (highest) and trough (lowest) for each game.
             for game_id, count, _ts in results:
                 update_peak_count(conn, game_id, count)
+                update_trough_count(conn, game_id, count)
         finally:
             conn.close()
 

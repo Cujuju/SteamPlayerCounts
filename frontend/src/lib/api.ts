@@ -15,6 +15,7 @@ export interface Game {
   developer: string;
   color: string;
   peak_count: number;
+  trough_count: number;
   active: number;       // 1 = active, 0 = soft-deleted
   created_at: string;
 }
@@ -26,6 +27,7 @@ export interface PlayerCount {
   name: string;
   color: string;
   peak_count: number;
+  trough_count: number;
   player_count: number;
   timestamp: string;
 }
