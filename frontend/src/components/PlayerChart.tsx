@@ -9,25 +9,68 @@ import {
   createSignal,
   createResource,
   createEffect,
+  onCleanup,
   For,
   Show,
 } from 'solid-js';
 import { TimeChart } from '@dschz/solid-lightweight-charts';
-import type { IChartApi } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { fetchHistory } from '../lib/api';
-import type { Game } from '../lib/api';
+import type { Game, HistoryPoint } from '../lib/api';
 import { getTimeRangeStart, type TimePreset } from '../lib/utils';
+
+/** Tooltip entry for a single series at the crosshair position. */
+interface TooltipEntry {
+  name: string;
+  color: string;
+  value: number;
+}
 
 interface PlayerChartProps {
   games: Game[];
 }
 
+/** Debounce delay for adjacent-data prefetch (ms). */
+const PREFETCH_DEBOUNCE_MS = 300;
+
 const PRESETS: TimePreset[] = ['1h', '6h', '24h', '7d', '30d', 'all'];
 
 export const PlayerChart: Component<PlayerChartProps> = (props) => {
   const [preset, setPreset] = createSignal<TimePreset>('24h');
+  const [tooltipEntries, setTooltipEntries] = createSignal<TooltipEntry[]>([]);
   let chartApi: IChartApi | undefined;
 
+  // Map game ID → series API so we can read values from crosshair events
+  const seriesMap = new Map<number, ISeriesApi<SeriesType>>();
+
+  // --- Data management: merged history across preset + prefetched chunks ---
+  // Keyed by game ID string → sorted array of {t, v} points.
+  const [mergedData, setMergedData] = createSignal<Record<string, HistoryPoint[]>>({});
+  // Track the epoch range we've already loaded so we don't re-fetch.
+  const [loadedRange, setLoadedRange] = createSignal<{ start: number; end: number } | null>(null);
+  // Tracks whether a prefetch is in-flight to avoid duplicate requests.
+  let prefetching = false;
+  // Debounce timer for prefetch triggers.
+  let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Merge new history points into existing data, deduplicating by timestamp. */
+  function mergeHistory(
+    existing: Record<string, HistoryPoint[]>,
+    incoming: Record<string, HistoryPoint[]>,
+  ): Record<string, HistoryPoint[]> {
+    const result: Record<string, HistoryPoint[]> = { ...existing };
+    for (const [gid, points] of Object.entries(incoming)) {
+      const prev = result[gid] ?? [];
+      // Merge and deduplicate by timestamp, then sort
+      const byTime = new Map<number, HistoryPoint>();
+      for (const p of prev) byTime.set(p.t, p);
+      for (const p of points) byTime.set(p.t, p);
+      result[gid] = Array.from(byTime.values()).sort((a, b) => a.t - b.t);
+    }
+    return result;
+  }
+
+  // Primary data fetch — triggered by preset or game list changes
   const historySource = () => {
     const ids = props.games.map((g) => g.id);
     if (ids.length === 0) return null;
@@ -39,21 +82,83 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
     return fetchHistory(src.ids, src.start);
   });
 
-  const hasData = () => {
+  // When primary fetch completes, reset merged data and loaded range
+  createEffect(() => {
     const h = history.latest;
-    if (!h) return false;
-    return Object.values(h.data).some((points) => points.length > 0);
+    if (!h) return;
+    const now = Math.floor(Date.now() / 1000);
+    const start = getTimeRangeStart(preset());
+    setMergedData(h.data);
+    setLoadedRange({ start, end: now });
+  });
+
+  const hasData = () => {
+    const d = mergedData();
+    return Object.values(d).some((points) => points.length > 0);
   };
 
   const seriesData = (gameId: number) => {
-    const h = history.latest;
-    if (!h) return [];
-    const points = h.data[String(gameId)] ?? [];
+    const d = mergedData();
+    const points = d[String(gameId)] ?? [];
     return points.map((p) => ({
       time: p.t as import('lightweight-charts').UTCTimestamp,
       value: p.v,
     }));
   };
+
+  /** Prefetch data adjacent to the current loaded range when user scrolls near an edge. */
+  function schedulePrefetch(visibleStart: number, visibleEnd: number) {
+    if (prefetchTimer) clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => triggerPrefetch(visibleStart, visibleEnd), PREFETCH_DEBOUNCE_MS);
+  }
+
+  async function triggerPrefetch(visibleStart: number, visibleEnd: number) {
+    const range = loadedRange();
+    if (!range || prefetching) return;
+    // 'all' preset means everything is already loaded
+    if (preset() === 'all') return;
+
+    const ids = props.games.map((g) => g.id);
+    if (ids.length === 0) return;
+
+    const visibleSpan = visibleEnd - visibleStart;
+    // Threshold: trigger when the visible edge is within 20% of loaded boundary
+    const threshold = visibleSpan * 0.2;
+
+    let fetchStart: number | undefined;
+    let fetchEnd: number | undefined;
+
+    // User scrolled left — need older data
+    if (visibleStart < range.start + threshold) {
+      fetchStart = range.start - visibleSpan;
+      fetchEnd = range.start;
+    }
+    // User scrolled right — need newer data
+    if (visibleEnd > range.end - threshold) {
+      fetchStart = range.end;
+      fetchEnd = Math.floor(Date.now() / 1000);
+    }
+
+    if (fetchStart === undefined || fetchEnd === undefined) return;
+    if (fetchStart >= fetchEnd) return;
+
+    prefetching = true;
+    try {
+      const resp = await fetchHistory(ids, fetchStart, fetchEnd);
+      setMergedData((prev) => mergeHistory(prev, resp.data));
+      setLoadedRange((prev) => prev ? {
+        start: Math.min(prev.start, fetchStart!),
+        end: Math.max(prev.end, fetchEnd!),
+      } : null);
+    } catch (err) {
+      console.warn('[chart] prefetch failed:', err);
+    } finally {
+      prefetching = false;
+    }
+  }
+
+  // Cleanup debounce timer on unmount
+  onCleanup(() => { if (prefetchTimer) clearTimeout(prefetchTimer); });
 
   createEffect(() => {
     const h = history.latest;
@@ -96,7 +201,7 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
         </div>
 
         {/* Chart — uses autoSize, container sets dimensions via CSS */}
-        <div class="chart-container">
+        <div class="chart-container" style={{ position: 'relative' }}>
           <Show
             when={props.games.length > 0}
             fallback={
@@ -113,6 +218,37 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
               onCreateChart={(chart) => {
                 chartApi = chart;
                 requestAnimationFrame(() => chart.timeScale().fitContent());
+
+                // Prefetch adjacent data when the user scrolls near loaded boundaries
+                chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
+                  if (!range) return;
+                  const from = typeof range.from === 'number' ? range.from : 0;
+                  const to = typeof range.to === 'number' ? range.to : 0;
+                  if (from > 0 && to > 0) {
+                    schedulePrefetch(from, to);
+                  }
+                });
+
+                // Crosshair tooltip: read each series value at the hovered timestamp
+                chart.subscribeCrosshairMove((param) => {
+                  if (!param.time || param.seriesData.size === 0) {
+                    setTooltipEntries([]);
+                    return;
+                  }
+                  const entries: TooltipEntry[] = [];
+                  for (const game of props.games) {
+                    const series = seriesMap.get(game.id);
+                    if (!series) continue;
+                    const dataPoint = param.seriesData.get(series);
+                    if (!dataPoint || !('value' in dataPoint)) continue;
+                    entries.push({
+                      name: game.name,
+                      color: game.color,
+                      value: dataPoint.value as number,
+                    });
+                  }
+                  setTooltipEntries(entries);
+                });
               }}
               layout={{
                 background: { color: '#0d1117' },
@@ -154,10 +290,66 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                     lineWidth={2}
                     priceLineVisible={false}
                     lastValueVisible={true}
+                    onCreateSeries={(series) => {
+                      seriesMap.set(game.id, series as ISeriesApi<SeriesType>);
+                    }}
+                    onRemoveSeries={() => {
+                      seriesMap.delete(game.id);
+                    }}
+                    autoscaleInfoProvider={(original: () => import('lightweight-charts').AutoscaleInfo | null) => {
+                      // Clamp the Y-axis minimum to 0 — player counts can't be negative
+                      const res = original();
+                      if (res?.priceRange) {
+                        res.priceRange.minValue = Math.max(0, res.priceRange.minValue);
+                      }
+                      return res;
+                    }}
                   />
                 )}
               </For>
             </TimeChart>
+
+            {/* Pinned tooltip — top-left overlay showing all series values at crosshair */}
+            <Show when={tooltipEntries().length > 0}>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '8px',
+                  left: '8px',
+                  'z-index': '10',
+                  background: 'rgba(13, 17, 23, 0.85)',
+                  border: '1px solid var(--border)',
+                  'border-radius': '4px',
+                  padding: '6px 10px',
+                  'pointer-events': 'none',
+                  'font-family': "'Share Tech Mono', monospace",
+                  'font-size': '11px',
+                  'line-height': '1.6',
+                }}
+              >
+                <For each={tooltipEntries()}>
+                  {(entry) => (
+                    <div class="flex items-center gap-2">
+                      {/* Color swatch */}
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          width: '8px',
+                          height: '8px',
+                          'border-radius': '2px',
+                          background: entry.color,
+                          'flex-shrink': '0',
+                        }}
+                      />
+                      <span style={{ color: 'var(--dim)' }}>{entry.name}</span>
+                      <span style={{ color: entry.color, 'margin-left': 'auto', 'padding-left': '12px' }}>
+                        {Math.round(entry.value).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
           </Show>
         </div>
       </div>

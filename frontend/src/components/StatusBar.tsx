@@ -2,7 +2,7 @@
  * StatusBar.tsx — Polling status display + refresh / screenshot controls.
  */
 import { type Component, createSignal, onCleanup } from 'solid-js';
-import { toPng } from 'html-to-image';
+import html2canvas from 'html2canvas';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
@@ -50,26 +50,21 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
-      const opts = {
-        pixelRatio: 2,
-        width: target.scrollWidth,
-        height: target.scrollHeight,
-        style: { overflow: 'visible', transform: 'none' },
+      // html2canvas renders the DOM (including <canvas> elements like charts)
+      // to a new canvas, which we then convert to a PNG blob for the clipboard.
+      const canvas = await html2canvas(target, {
+        scale: 2,
         backgroundColor: '#090c10',
-        skipFonts: true,
-        cacheBust: false,
-        filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
-      };
+        useCORS: true,
+        removeContainer: true,
+      });
 
-      let dataUrl: string;
-      try {
-        dataUrl = await toPng(target, opts);
-      } catch {
-        dataUrl = await toPng(target, opts);
-      }
-
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('toBlob returned null'))),
+          'image/png',
+        );
+      });
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob }),
       ]);
