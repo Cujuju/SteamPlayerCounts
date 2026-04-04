@@ -103,6 +103,8 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       // natively, so modern functions like color-mix() work out of the box.
       // To capture <canvas> elements (the chart), we temporarily replace
       // them with <img> tags containing their rasterized content.
+      // Replace <canvas> elements with <img> tags containing their rasterized
+      // content. Copy the full computed style so positioning is preserved.
       const canvasSwaps: { canvas: HTMLCanvasElement; img: HTMLImageElement; parent: Node }[] = [];
       for (const cvs of target.querySelectorAll('canvas')) {
         const canvas = cvs as HTMLCanvasElement;
@@ -110,12 +112,27 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         try {
           img.src = canvas.toDataURL('image/png');
         } catch {
-          // Tainted canvas — skip, it'll render blank
           continue;
         }
-        img.style.cssText = `width:${canvas.offsetWidth}px;height:${canvas.offsetHeight}px;`;
+        // Preserve exact positioning, size, and layout from the original canvas
+        const cs = getComputedStyle(canvas);
+        img.style.cssText = cs.cssText;
+        img.style.width = cs.width;
+        img.style.height = cs.height;
         canvas.parentNode!.replaceChild(img, canvas);
         canvasSwaps.push({ canvas, img, parent: img.parentNode! });
+      }
+
+      // Hide scrollbars during capture
+      const scrollEls: { el: HTMLElement; overflow: string }[] = [];
+      for (const el of target.querySelectorAll('*')) {
+        const htmlEl = el as HTMLElement;
+        const cs = getComputedStyle(htmlEl);
+        if (cs.overflow === 'auto' || cs.overflow === 'scroll' ||
+            cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+          scrollEls.push({ el: htmlEl, overflow: htmlEl.style.overflow });
+          htmlEl.style.overflow = 'hidden';
+        }
       }
 
       // Add padding around content so the screenshot isn't clipped to edges
@@ -146,8 +163,11 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
           link.click();
         }
       } finally {
-        // Restore original padding
+        // Restore original padding and scrollbars
         target.style.padding = '';
+        for (const { el, overflow } of scrollEls) {
+          el.style.overflow = overflow;
+        }
         // Restore original canvas elements
         for (const { canvas, img, parent } of canvasSwaps) {
           parent.replaceChild(canvas, img);
