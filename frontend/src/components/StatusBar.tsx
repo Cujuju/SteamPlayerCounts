@@ -58,11 +58,14 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     return `${m} minute${m !== 1 ? 's' : ''} ago`;
   };
 
+  let capturing = false;
   const captureScreenshot = async () => {
-    if (ssState() === 'capturing') return;
-    setSsState('capturing');
+    if (capturing) return;
+    capturing = true;
     try {
       const target = document.getElementById('root') ?? document.body;
+      // Keep state as 'idle' during capture so the screenshot shows the
+      // camera icon instead of the mid-animation spinner.
       await captureAndSave(target);
       setSsState('done');
       setTimeout(() => setSsState('idle'), 2000);
@@ -70,6 +73,8 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       console.error('[screenshot]', err);
       setSsState('error');
       setTimeout(() => setSsState('idle'), 2500);
+    } finally {
+      capturing = false;
     }
   };
 
