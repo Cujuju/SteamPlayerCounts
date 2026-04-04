@@ -85,9 +85,10 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
             if (cloned.tagName === 'FOOTER') {
               cloned.style.setProperty('flex-wrap', 'nowrap', 'important');
             }
-            // Prevent table overflow scrollbar
+            // Prevent table overflow scrollbars (overflow-x-auto also
+            // causes overflow-y:auto as a computed side effect)
             if (cloned.classList.contains('overflow-x-auto')) {
-              cloned.style.setProperty('overflow-x', 'hidden', 'important');
+              cloned.style.setProperty('overflow', 'hidden', 'important');
             }
           }
         },
