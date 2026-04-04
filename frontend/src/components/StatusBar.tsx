@@ -6,6 +6,39 @@ import { toPng } from 'html-to-image';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
+/**
+ * Build @font-face CSS with embedded base64 font data for screenshot use.
+ * html-to-image can't access cross-origin Google Fonts, so we fetch the
+ * font files and encode them inline at capture time.
+ */
+let cachedFontCSS: string | null = null;
+async function getFontEmbedCSS(): Promise<string> {
+  if (cachedFontCSS) return cachedFontCSS;
+
+  // Fetch the Google Fonts CSS (request woff2 via user-agent hint)
+  const cssUrl = 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap';
+  const cssResp = await fetch(cssUrl);
+  let css = await cssResp.text();
+
+  // Find all url() references and replace with base64 data URIs
+  const urlRegex = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
+  const matches = [...css.matchAll(urlRegex)];
+  for (const match of matches) {
+    try {
+      const fontResp = await fetch(match[1]);
+      const buf = await fontResp.arrayBuffer();
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const mime = match[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
+      css = css.replace(match[0], `url(data:${mime};base64,${b64})`);
+    } catch {
+      // If a font file fails, leave the original URL
+    }
+  }
+
+  cachedFontCSS = css;
+  return css;
+}
+
 interface StatusBarProps {
   lastUpdated: number;
   nextPollTime: number;
@@ -63,6 +96,9 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     try {
       const target = document.getElementById('root') ?? document.body;
 
+      // Embed Google Fonts as base64 so html-to-image can render them
+      const fontCSS = await getFontEmbedCSS();
+
       // html-to-image uses SVG foreignObject — the browser handles all CSS
       // natively, so modern functions like color-mix() work out of the box.
       // To capture <canvas> elements (the chart), we temporarily replace
@@ -82,11 +118,16 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         canvasSwaps.push({ canvas, img, parent: img.parentNode! });
       }
 
+      // Add padding around content so the screenshot isn't clipped to edges
+      const MARGIN = 24;
+      target.style.padding = `${MARGIN}px`;
+
       try {
         const dataUrl = await toPng(target, {
           pixelRatio: 2,
           backgroundColor: '#090c10',
           cacheBust: false,
+          fontEmbedCSS: fontCSS,
           filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
         });
 
@@ -105,6 +146,8 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
           link.click();
         }
       } finally {
+        // Restore original padding
+        target.style.padding = '';
         // Restore original canvas elements
         for (const { canvas, img, parent } of canvasSwaps) {
           parent.replaceChild(canvas, img);
