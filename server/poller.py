@@ -199,7 +199,16 @@ class Poller:
         for game in games:
             try:
                 count, expires_header = self._fetch_player_count(game["appid"])
-                results.append((game["id"], count, now))
+                # Zero player counts are errors (API glitch or delisted game),
+                # not real data — skip them to avoid polluting the database.
+                if count > 0:
+                    results.append((game["id"], count, now))
+                else:
+                    logger.warning(
+                        "Skipping zero player count for appid %d "
+                        "(likely API error or delisted game)",
+                        game["appid"],
+                    )
                 # Capture the Expires header from the first response —
                 # all games share the same Steam cache cadence.
                 if first_expires is None and expires_header:

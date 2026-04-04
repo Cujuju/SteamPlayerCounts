@@ -19,7 +19,7 @@ DB_PATH: str = os.environ.get(
 )
 
 # Current schema version — bump this when adding migrations
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +89,47 @@ def _set_user_version(conn: sqlite3.Connection, version: int) -> None:
     conn.execute(f"PRAGMA user_version = {int(version)}")
 
 
+def _migrate_v2_reject_zero_counts(conn: sqlite3.Connection) -> None:
+    """
+    Migration v2: tighten CHECK constraint from player_count >= 0 to > 0.
+
+    Zero player counts are API errors, not real data. This migration:
+      1. Deletes existing zero-count rows.
+      2. Rebuilds player_counts with CHECK(player_count > 0).
+    """
+    import logging
+    logger = logging.getLogger("steam_poller")
+
+    # Count zeros before deleting so we can log what was cleaned up
+    zero_count = conn.execute(
+        "SELECT COUNT(*) FROM player_counts WHERE player_count = 0"
+    ).fetchone()[0]
+
+    if zero_count > 0:
+        conn.execute("DELETE FROM player_counts WHERE player_count = 0")
+        logger.info("Migration v2: deleted %d zero-count rows", zero_count)
+
+    # Rebuild table with stricter constraint (SQLite has no ALTER CONSTRAINT)
+    conn.executescript("""
+        CREATE TABLE player_counts_new (
+            id           INTEGER PRIMARY KEY,
+            game_id      INTEGER NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+            player_count INTEGER NOT NULL CHECK(player_count > 0),
+            timestamp    INTEGER NOT NULL,
+            UNIQUE(game_id, timestamp)
+        );
+
+        INSERT INTO player_counts_new (id, game_id, player_count, timestamp)
+            SELECT id, game_id, player_count, timestamp
+              FROM player_counts;
+
+        DROP TABLE player_counts;
+
+        ALTER TABLE player_counts_new RENAME TO player_counts;
+    """)
+    logger.info("Migration v2: rebuilt player_counts with CHECK(player_count > 0)")
+
+
 def _apply_migrations(conn: sqlite3.Connection) -> None:
     """
     Run migrations sequentially from the current user_version up to
@@ -100,6 +141,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     # Map of target_version -> migration callable
     migrations: dict[int, callable] = {
         # 1: initial schema — handled by CREATE TABLE IF NOT EXISTS
+        2: _migrate_v2_reject_zero_counts,
     }
 
     for target in range(current + 1, SCHEMA_VERSION + 1):
