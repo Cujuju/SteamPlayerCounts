@@ -102,8 +102,19 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         get: () => captureScale,
         configurable: true,
       });
-      window.dispatchEvent(new Event('resize'));
-      // Double rAF ensures the chart has fully re-rendered
+      // Lightweight Charts uses ResizeObserver (autoSize:true), not window
+      // resize events. Nudge container dimensions to trigger re-render
+      // with the overridden DPR, then restore.
+      const chartContainers = target.querySelectorAll('.chart-container');
+      for (const c of chartContainers) {
+        const el = c as HTMLElement;
+        el.style.width = (el.offsetWidth - 1) + 'px';
+      }
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      for (const c of chartContainers) {
+        (c as HTMLElement).style.width = '';
+      }
+      // Double rAF ensures the chart has fully re-rendered at new DPR
       await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
       // --- 3. Capture at the target scale ---
