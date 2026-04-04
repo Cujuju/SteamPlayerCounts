@@ -93,85 +93,86 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
   const captureScreenshot = async () => {
     if (ssState() === 'capturing') return;
     setSsState('capturing');
+
+    // Track all DOM mutations so we can restore them in one place
+    const restoreFns: (() => void)[] = [];
+
     try {
       const target = document.getElementById('root') ?? document.body;
 
-      // Embed Google Fonts as base64 so html-to-image can render them
+      // --- 1. Embed Google Fonts as base64 ---
+      // html-to-image serializes DOM into SVG foreignObject. Cross-origin
+      // fonts from Google CDN aren't accessible, so we fetch + base64 them.
       const fontCSS = await getFontEmbedCSS();
 
-      // html-to-image uses SVG foreignObject — the browser handles all CSS
-      // natively, so modern functions like color-mix() work out of the box.
-      // To capture <canvas> elements (the chart), we temporarily replace
-      // them with <img> tags containing their rasterized content.
-      // Replace <canvas> elements with <img> tags containing their rasterized
-      // content. Copy the full computed style so positioning is preserved.
-      const canvasSwaps: { canvas: HTMLCanvasElement; img: HTMLImageElement; parent: Node }[] = [];
-      for (const cvs of target.querySelectorAll('canvas')) {
-        const canvas = cvs as HTMLCanvasElement;
-        const img = document.createElement('img');
+      // --- 2. Replace <canvas> with <img> ---
+      // html-to-image clones the DOM, but cloned canvases lose their drawn
+      // content. We rasterize each canvas to a PNG data URL and swap in an
+      // <img> with only the essential positioning attributes copied.
+      for (const canvas of target.querySelectorAll('canvas')) {
+        const cvs = canvas as HTMLCanvasElement;
+        let dataUrl: string;
         try {
-          img.src = canvas.toDataURL('image/png');
+          dataUrl = cvs.toDataURL('image/png');
         } catch {
-          continue;
+          continue; // tainted canvas — skip
         }
-        // Preserve exact positioning, size, and layout from the original canvas
-        const cs = getComputedStyle(canvas);
-        img.style.cssText = cs.cssText;
-        img.style.width = cs.width;
-        img.style.height = cs.height;
-        canvas.parentNode!.replaceChild(img, canvas);
-        canvasSwaps.push({ canvas, img, parent: img.parentNode! });
+
+        const img = document.createElement('img');
+        img.src = dataUrl;
+
+        // Copy only the attributes that matter for layout — NOT cssText
+        // which dumps 300+ properties and breaks rendering.
+        const rect = cvs.getBoundingClientRect();
+        const cs = getComputedStyle(cvs);
+        img.style.position = cs.position;
+        img.style.left = cs.left;
+        img.style.top = cs.top;
+        img.style.width = `${rect.width}px`;
+        img.style.height = `${rect.height}px`;
+        img.style.display = 'block';
+
+        const parent = cvs.parentNode!;
+        parent.replaceChild(img, cvs);
+        restoreFns.push(() => parent.replaceChild(cvs, img));
       }
 
-      // Hide scrollbars during capture
-      const scrollEls: { el: HTMLElement; overflow: string }[] = [];
-      for (const el of target.querySelectorAll('*')) {
+      // --- 3. Hide scrollbars ---
+      // Target specific containers that use overflow-x: auto (the data table).
+      for (const el of target.querySelectorAll('.overflow-x-auto')) {
         const htmlEl = el as HTMLElement;
-        const cs = getComputedStyle(htmlEl);
-        if (cs.overflow === 'auto' || cs.overflow === 'scroll' ||
-            cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
-          scrollEls.push({ el: htmlEl, overflow: htmlEl.style.overflow });
-          htmlEl.style.overflow = 'hidden';
-        }
+        const prev = htmlEl.style.overflowX;
+        htmlEl.style.overflowX = 'hidden';
+        restoreFns.push(() => { htmlEl.style.overflowX = prev; });
       }
 
-      // Add padding around content so the screenshot isn't clipped to edges
-      const MARGIN = 24;
-      target.style.padding = `${MARGIN}px`;
+      // --- 4. Add margin ---
+      // Temporarily wrap content with padding so the screenshot has breathing room.
+      const prevPad = target.style.padding;
+      target.style.padding = '24px';
+      restoreFns.push(() => { target.style.padding = prevPad; });
 
-      try {
-        const dataUrl = await toPng(target, {
-          pixelRatio: 2,
-          backgroundColor: '#090c10',
-          cacheBust: false,
-          fontEmbedCSS: fontCSS,
-          filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
-        });
+      // --- 5. Capture ---
+      const dataUrl = await toPng(target, {
+        pixelRatio: 2,
+        backgroundColor: '#090c10',
+        cacheBust: false,
+        fontEmbedCSS: fontCSS,
+        filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
+      });
 
-        // Clipboard API requires HTTPS — fall back to download on HTTP
-        if (navigator.clipboard?.write) {
-          const res = await fetch(dataUrl);
-          const blob = await res.blob();
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob }),
-          ]);
-        } else {
-          // Trigger a file download instead
-          const link = document.createElement('a');
-          link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
-          link.href = dataUrl;
-          link.click();
-        }
-      } finally {
-        // Restore original padding and scrollbars
-        target.style.padding = '';
-        for (const { el, overflow } of scrollEls) {
-          el.style.overflow = overflow;
-        }
-        // Restore original canvas elements
-        for (const { canvas, img, parent } of canvasSwaps) {
-          parent.replaceChild(canvas, img);
-        }
+      // --- 6. Save result ---
+      if (navigator.clipboard?.write) {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob }),
+        ]);
+      } else {
+        const link = document.createElement('a');
+        link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+        link.href = dataUrl;
+        link.click();
       }
 
       setSsState('done');
@@ -180,6 +181,11 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       console.error('[screenshot]', err);
       setSsState('error');
       setTimeout(() => setSsState('idle'), 2500);
+    } finally {
+      // Restore ALL DOM mutations in reverse order
+      for (let i = restoreFns.length - 1; i >= 0; i--) {
+        restoreFns[i]();
+      }
     }
   };
 
