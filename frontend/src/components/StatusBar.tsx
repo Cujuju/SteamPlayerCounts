@@ -77,16 +77,17 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         backgroundColor: '#090c10',
         style: { overflow: 'visible', transform: 'none' },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
-        // Prevent text wrapping caused by minor clone rendering differences
+        // Fix minor clone rendering differences that cause wrapping/overflow
         onCloneEachNode: (cloned: Node) => {
           if (cloned instanceof HTMLElement) {
-            // Prevent footer text from wrapping
+            // Prevent footer text from wrapping (needs !important to
+            // override the Tailwind flex-wrap class copied to the clone)
             if (cloned.tagName === 'FOOTER') {
-              cloned.style.flexWrap = 'nowrap';
+              cloned.style.setProperty('flex-wrap', 'nowrap', 'important');
             }
             // Prevent table overflow scrollbar
             if (cloned.classList.contains('overflow-x-auto')) {
-              cloned.style.overflowX = 'hidden';
+              cloned.style.setProperty('overflow-x', 'hidden', 'important');
             }
           }
         },
