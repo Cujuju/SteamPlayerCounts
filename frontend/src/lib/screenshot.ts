@@ -60,16 +60,10 @@ export async function captureAndSave(target: HTMLElement): Promise<void> {
     // which can break responsive layout. Also hides the scanline overlay.
     onCloneNode: (cloned: Node) => {
       if (cloned instanceof HTMLElement) {
-        // Override the forced pixel width/height that modern-screenshot
-        // applies with !important. Use 100% to fill the foreignObject
-        // naturally instead of a hard pixel value.
-        cloned.style.setProperty('width', '100%', 'important');
+        // modern-screenshot forces getBoundingClientRect width as !important.
+        // This is actually correct for our layout (900px). Don't override it.
+        // Just keep height flexible.
         cloned.style.setProperty('height', 'auto', 'important');
-
-        // Hide scanline overlay (body::before)
-        const style = cloned.ownerDocument.createElement('style');
-        style.textContent = '*::before { background: none !important; }';
-        cloned.prepend(style);
       }
     },
   });
