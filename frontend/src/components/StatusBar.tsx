@@ -73,11 +73,10 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       // on the clone, overriding the natural responsive CSS and causing
       // the layout to render narrower than the live page.
       const dataUrl = await domToPng(target, {
-        scale: dpr,
+        scale: dpr * 2,
         backgroundColor: '#090c10',
         style: { overflow: 'visible', transform: 'none' },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
-        // Fix minor clone rendering differences that cause wrapping/overflow
         onCloneEachNode: (cloned: Node) => {
           if (cloned instanceof HTMLElement) {
             // Prevent footer text from wrapping (needs !important to
@@ -92,11 +91,20 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
             }
           }
         },
+        // Hide the scanline overlay (body::before) in the clone
+        onCloneNode: (cloned: Node) => {
+          if (cloned instanceof HTMLElement) {
+            const style = cloned.ownerDocument.createElement('style');
+            style.textContent = '*::before { background: none !important; }';
+            cloned.prepend(style);
+          }
+        },
       });
 
       // Add margin by compositing onto a larger canvas
       const MARGIN = 24;
-      const marginPx = Math.round(MARGIN * dpr);
+      const captureScale = dpr * 2;
+      const marginPx = Math.round(MARGIN * captureScale);
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
