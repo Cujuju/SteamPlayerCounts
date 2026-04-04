@@ -7,6 +7,12 @@ export default defineConfig({
     solid(),
     tailwindcss(),
   ],
+  // Inject build version (package version + timestamp) at compile time
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      `${process.env.npm_package_version}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`,
+    ),
+  },
   server: {
     port: 3000,
     // Proxy API calls to the Python backend during development
