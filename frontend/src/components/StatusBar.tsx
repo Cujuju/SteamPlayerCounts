@@ -72,21 +72,40 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         backgroundColor: '#090c10',
         useCORS: true,
         removeContainer: true,
-        onclone: (_doc, clone) => {
+        onclone: (doc, clone) => {
+          // 1. Inline computed color values on every element so html2canvas
+          //    doesn't need to parse color-mix() from stylesheets.
           const origEls = target.querySelectorAll('*');
           const cloneEls = clone.querySelectorAll('*');
-          // CSS properties that may contain color-mix()
-          const props: (keyof CSSStyleDeclaration)[] = [
+          const colorProps: (keyof CSSStyleDeclaration)[] = [
             'color', 'backgroundColor', 'boxShadow', 'textShadow',
-            'borderColor', 'outlineColor',
+            'borderColor', 'outlineColor', 'background',
           ];
           const len = Math.min(origEls.length, cloneEls.length);
           for (let i = 0; i < len; i++) {
             const computed = getComputedStyle(origEls[i]);
             const cloneStyle = (cloneEls[i] as HTMLElement).style;
-            for (const p of props) {
+            for (const p of colorProps) {
               const val = computed[p];
               if (val) cloneStyle[p as any] = val as string;
+            }
+          }
+
+          // 2. Remove stylesheet rules containing unsupported color functions.
+          //    html2canvas parses CSS rules directly, so we must strip any
+          //    rules with color-mix(), color(), or other modern functions.
+          for (const sheet of doc.styleSheets) {
+            try {
+              const rules = sheet.cssRules;
+              // Walk backwards so indices stay valid as we delete
+              for (let i = rules.length - 1; i >= 0; i--) {
+                const text = rules[i].cssText;
+                if (text.includes('color-mix(') || text.includes('color(')) {
+                  sheet.deleteRule(i);
+                }
+              }
+            } catch {
+              // Cross-origin stylesheets can't be accessed — skip
             }
           }
         },
