@@ -94,50 +94,54 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     if (ssState() === 'capturing') return;
     setSsState('capturing');
     try {
-      // Capture body — it has 24px padding from CSS, giving natural margin.
-      const root = document.getElementById('root') ?? document.body;
-      const target = document.body;
-      const rootRect = root.getBoundingClientRect();
-
-      // Pre-fetch and embed Google Fonts as base64
+      const target = document.getElementById('root') ?? document.body;
       const fontCSS = await getFontEmbedCSS();
 
+      // Capture #root at its exact rendered dimensions — same as the
+      // original working code, just using modern-screenshot for native
+      // canvas support and font.cssText for cross-origin font embedding.
       const dataUrl = await domToPng(target, {
         scale: 2,
         backgroundColor: '#090c10',
-        width: rootRect.width + 48,
+        width: target.scrollWidth,
         height: target.scrollHeight,
+        style: { overflow: 'visible', transform: 'none' },
         font: { cssText: fontCSS },
-        features: { copyScrollbar: false },
-        filter: (node: Node) => {
-          const el = node as HTMLElement;
-          return el.tagName !== 'IFRAME';
-        },
-        onCloneEachNode: (cloned: Node) => {
-          // Hide scrollbars on cloned overflow containers.
-          // Can't use getComputedStyle here — clone isn't in the DOM yet.
-          if (cloned instanceof HTMLElement) {
-            if (cloned.classList.contains('overflow-x-auto')) {
-              cloned.style.overflowX = 'hidden';
-            }
-            if (cloned.classList.contains('overflow-y-auto')) {
-              cloned.style.overflowY = 'hidden';
-            }
-          }
-        },
+        filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
       });
 
+      // Add margin by drawing the captured image onto a larger canvas
+      const MARGIN = 24;
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width + MARGIN * 2 * 2;   // *2 for scale
+      canvas.height = img.height + MARGIN * 2 * 2;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#090c10';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, MARGIN * 2, MARGIN * 2);
+
       // Clipboard API requires HTTPS — fall back to download on HTTP
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
+          'image/png',
+        );
+      });
+
       if (navigator.clipboard?.write) {
-        const res = await fetch(dataUrl);
-        const blob = await res.blob();
         await navigator.clipboard.write([
           new ClipboardItem({ 'image/png': blob }),
         ]);
       } else {
         const link = document.createElement('a');
         link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
-        link.href = dataUrl;
+        link.href = canvas.toDataURL('image/png');
         link.click();
       }
 
