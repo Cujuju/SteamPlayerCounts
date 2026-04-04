@@ -6,55 +6,6 @@ import { domToPng } from 'modern-screenshot';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
-/**
- * Build @font-face CSS from the fonts the browser has already loaded.
- * This guarantees identical metrics to the live page — no cross-origin
- * re-fetching, no User-Agent mismatch, no different font files.
- * Uses the CSS Font Loading API (document.fonts) to read loaded faces,
- * then reads the original @font-face rules from the stylesheets.
- */
-let cachedFontCSS: string | null = null;
-async function getFontEmbedCSS(): Promise<string> {
-  if (cachedFontCSS) return cachedFontCSS;
-
-  // Wait for all fonts to finish loading
-  await document.fonts.ready;
-
-  // Collect @font-face rules from all stylesheets (including the
-  // Google Fonts stylesheet loaded via <link>). For each rule,
-  // fetch the font file URL and inline it as base64.
-  const fontRules: string[] = [];
-  for (const sheet of document.styleSheets) {
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue; // cross-origin sheet — skip
-    }
-    for (const rule of rules) {
-      if (rule instanceof CSSFontFaceRule) {
-        let cssText = rule.cssText;
-        // Extract the url() and replace with base64 data URI
-        const urlMatch = cssText.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/);
-        if (urlMatch) {
-          try {
-            const resp = await fetch(urlMatch[1]);
-            const buf = await resp.arrayBuffer();
-            const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-            const mime = urlMatch[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
-            cssText = cssText.replace(urlMatch[0], `url(data:${mime};base64,${b64})`);
-          } catch {
-            // Keep original URL if fetch fails
-          }
-        }
-        fontRules.push(cssText);
-      }
-    }
-  }
-
-  cachedFontCSS = fontRules.join('\n');
-  return cachedFontCSS;
-}
 
 interface StatusBarProps {
   lastUpdated: number;
