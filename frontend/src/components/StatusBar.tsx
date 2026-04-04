@@ -63,10 +63,13 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     setSsState('capturing');
     try {
       const target = document.getElementById('root') ?? document.body;
-      // Capture #root at its exact rendered dimensions. modern-screenshot
-      // handles canvas capture and font embedding automatically.
+      // Capture #root at its exact rendered dimensions. Use the device's
+      // actual pixel ratio so canvas elements (charts) render at the
+      // correct resolution — hardcoding scale:2 causes a mismatch on
+      // HiDPI displays where canvases are already rendered at DPR.
+      const dpr = window.devicePixelRatio || 1;
       const dataUrl = await domToPng(target, {
-        scale: 2,
+        scale: dpr,
         backgroundColor: '#090c10',
         width: target.scrollWidth,
         height: target.scrollHeight,
@@ -76,6 +79,7 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
 
       // Add margin by drawing the captured image onto a larger canvas
       const MARGIN = 24;
+      const marginPx = MARGIN * dpr;
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
@@ -83,12 +87,12 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         img.src = dataUrl;
       });
       const canvas = document.createElement('canvas');
-      canvas.width = img.width + MARGIN * 2 * 2;   // *2 for scale
-      canvas.height = img.height + MARGIN * 2 * 2;
+      canvas.width = img.width + marginPx * 2;
+      canvas.height = img.height + marginPx * 2;
       const ctx = canvas.getContext('2d')!;
       ctx.fillStyle = '#090c10';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, MARGIN * 2, MARGIN * 2);
+      ctx.drawImage(img, marginPx, marginPx);
 
       // Clipboard API requires HTTPS — fall back to download on HTTP
       const blob = await new Promise<Blob>((resolve, reject) => {
