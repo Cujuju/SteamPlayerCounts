@@ -114,13 +114,13 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
           return el.tagName !== 'IFRAME';
         },
         onCloneEachNode: (cloned: Node) => {
-          // Hide scrollbars on cloned overflow containers
+          // Hide scrollbars on cloned overflow containers.
+          // Can't use getComputedStyle here — clone isn't in the DOM yet.
           if (cloned instanceof HTMLElement) {
-            const style = getComputedStyle(cloned);
-            if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
+            if (cloned.classList.contains('overflow-x-auto')) {
               cloned.style.overflowX = 'hidden';
             }
-            if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+            if (cloned.classList.contains('overflow-y-auto')) {
               cloned.style.overflowY = 'hidden';
             }
           }
