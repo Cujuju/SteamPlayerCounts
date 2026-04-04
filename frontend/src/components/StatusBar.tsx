@@ -69,19 +69,14 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       // DOM text is rendered natively at this scale by modern-screenshot.
       const dpr = window.devicePixelRatio || 1;
 
+      // Don't pass width/height — modern-screenshot sets them as !important
+      // on the clone, overriding the natural responsive CSS and causing
+      // the layout to render narrower than the live page.
       const dataUrl = await domToPng(target, {
         scale: dpr,
         backgroundColor: '#090c10',
-        width: target.scrollWidth,
-        height: target.scrollHeight,
         style: { overflow: 'visible', transform: 'none' },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
-        // Guard against minor font metric differences in clone causing overflow
-        onCloneEachNode: (cloned: Node) => {
-          if (cloned instanceof HTMLElement && cloned.classList.contains('overflow-x-auto')) {
-            cloned.style.overflowX = 'hidden';
-          }
-        },
       });
 
       // Add margin by compositing onto a larger canvas
