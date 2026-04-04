@@ -91,7 +91,34 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
             }
           }
 
-          // 2. Remove stylesheet rules containing unsupported color functions.
+          // 2. Strip inherited Tailwind CSS custom properties from SVG elements.
+          //    html2canvas serializes SVGs to data URIs, embedding their styles.
+          //    Tailwind v4 injects --* vars with color() values that break parsing.
+          for (const svg of clone.querySelectorAll('svg')) {
+            const el = svg as SVGElement;
+            // Remove all CSS custom properties (--*) from inline style
+            const style = el.getAttribute('style');
+            if (style) {
+              const cleaned = style
+                .split(';')
+                .filter((s) => !s.trim().startsWith('--'))
+                .join(';');
+              el.setAttribute('style', cleaned);
+            }
+            // Also clean descendant elements inside the SVG
+            for (const child of svg.querySelectorAll('*')) {
+              const childStyle = (child as HTMLElement).getAttribute('style');
+              if (childStyle) {
+                const cleaned = childStyle
+                  .split(';')
+                  .filter((s) => !s.trim().startsWith('--'))
+                  .join(';');
+                (child as HTMLElement).setAttribute('style', cleaned);
+              }
+            }
+          }
+
+          // 3. Remove stylesheet rules containing unsupported color functions.
           //    html2canvas parses CSS rules directly, so we must strip any
           //    rules with color-mix(), color(), or other modern functions.
           for (const sheet of doc.styleSheets) {
