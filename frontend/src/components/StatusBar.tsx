@@ -17,7 +17,11 @@ async function getFontEmbedCSS(): Promise<string> {
   if (cachedFontCSS) return cachedFontCSS;
 
   const cssUrl = 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap';
-  const cssResp = await fetch(cssUrl);
+  // Send a browser User-Agent so Google returns the same woff2 files
+  // the browser uses — prevents font metric differences in the screenshot.
+  const cssResp = await fetch(cssUrl, {
+    headers: { 'User-Agent': navigator.userAgent },
+  });
   let css = await cssResp.text();
 
   // Replace each font file URL with a base64 data URI
@@ -108,6 +112,12 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         style: { overflow: 'visible', transform: 'none' },
         font: { cssText: fontCSS },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
+        // Guard against minor font metric differences causing overflow
+        onCloneEachNode: (cloned: Node) => {
+          if (cloned instanceof HTMLElement && cloned.classList.contains('overflow-x-auto')) {
+            cloned.style.overflowX = 'hidden';
+          }
+        },
       });
 
       // Add margin by drawing the captured image onto a larger canvas
