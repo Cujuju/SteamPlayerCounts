@@ -287,3 +287,7 @@ Press **S** (when no text input is focused) or click the camera icon to capture 
 - Scan-line overlay is preserved in screenshots
 - Clipboard copy on HTTPS, file download on HTTP
 - Margin is added around the content via canvas compositing
+
+## License
+
+This project is licensed under the [GNU Affero General Public License v3.0](LICENSE).
