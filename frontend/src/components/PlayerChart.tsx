@@ -283,7 +283,8 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                 priceFormatter: (price: number) => Math.round(price).toLocaleString(),
                 timeFormatter: (t: number) => {
                   const d = new Date(t * 1000);
-                  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                  return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+                    + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
                 },
               }}
               timeScale={{
