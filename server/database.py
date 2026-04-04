@@ -19,7 +19,7 @@ DB_PATH: str = os.environ.get(
 )
 
 # Current schema version — bump this when adding migrations
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 # ---------------------------------------------------------------------------
@@ -130,6 +130,27 @@ def _migrate_v2_reject_zero_counts(conn: sqlite3.Connection) -> None:
     logger.info("Migration v2: rebuilt player_counts with CHECK(player_count > 0)")
 
 
+def _migrate_v3_add_sort_order(conn: sqlite3.Connection) -> None:
+    """
+    Migration v3: add sort_order column to games table.
+
+    Allows users to define a custom display order for tracked games.
+    Existing games are assigned sort_order based on alphabetical name order.
+    """
+    import logging
+    logger = logging.getLogger("steam_poller")
+
+    conn.execute("ALTER TABLE games ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+
+    # Set initial sort_order by alphabetical name order
+    rows = conn.execute("SELECT id FROM games ORDER BY name").fetchall()
+    for i, row in enumerate(rows):
+        conn.execute("UPDATE games SET sort_order = ? WHERE id = ?", (i, row["id"]))
+
+    conn.commit()
+    logger.info("Migration v3: added sort_order column to games (%d games ordered)", len(rows))
+
+
 def _apply_migrations(conn: sqlite3.Connection) -> None:
     """
     Run migrations sequentially from the current user_version up to
@@ -142,6 +163,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     migrations: dict[int, callable] = {
         # 1: initial schema — handled by CREATE TABLE IF NOT EXISTS
         2: _migrate_v2_reject_zero_counts,
+        3: _migrate_v3_add_sort_order,
     }
 
     for target in range(current + 1, SCHEMA_VERSION + 1):
@@ -217,26 +239,41 @@ def _rows_to_dicts(rows: list[sqlite3.Row]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def get_active_games(conn: sqlite3.Connection) -> list[dict]:
-    """Return all games where active = 1, ordered by name."""
+    """Return all games where active = 1, ordered by sort_order."""
     rows = conn.execute(
-        "SELECT * FROM games WHERE active = 1 ORDER BY name"
+        "SELECT * FROM games WHERE active = 1 ORDER BY sort_order, name"
     ).fetchall()
     return _rows_to_dicts(rows)
 
 
 def get_all_games(conn: sqlite3.Connection, include_inactive: bool = False) -> list[dict]:
     """
-    Return all games ordered by name.
+    Return all games ordered by sort_order.
 
     If include_inactive is False (default), only active games are returned.
     """
     if include_inactive:
-        rows = conn.execute("SELECT * FROM games ORDER BY name").fetchall()
+        rows = conn.execute("SELECT * FROM games ORDER BY sort_order, name").fetchall()
     else:
         rows = conn.execute(
-            "SELECT * FROM games WHERE active = 1 ORDER BY name"
+            "SELECT * FROM games WHERE active = 1 ORDER BY sort_order, name"
         ).fetchall()
     return _rows_to_dicts(rows)
+
+
+def reorder_games(conn: sqlite3.Connection, game_ids: list[int]) -> None:
+    """
+    Set sort_order for games based on the position in game_ids list.
+
+    Each game ID in the list gets a sort_order equal to its index.
+    Games not in the list keep their current sort_order.
+    """
+    for i, gid in enumerate(game_ids):
+        conn.execute(
+            "UPDATE games SET sort_order = ? WHERE id = ?",
+            (i, gid),
+        )
+    conn.commit()
 
 
 def get_game_by_appid(conn: sqlite3.Connection, appid: int) -> dict | None:
@@ -268,12 +305,14 @@ def add_game(
     the game row (existing or newly created).
     """
     now = int(time.time())
+    # New games get sort_order after all existing games
+    max_order = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM games").fetchone()[0]
     conn.execute(
         """
-        INSERT OR IGNORE INTO games (appid, name, developer, color, created_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT OR IGNORE INTO games (appid, name, developer, color, created_at, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (appid, name, developer, color, now),
+        (appid, name, developer, color, now, max_order + 1),
     )
     conn.commit()
     # Return the game whether it was just inserted or already existed

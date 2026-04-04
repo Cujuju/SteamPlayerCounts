@@ -130,6 +130,26 @@ def reactivate_game_endpoint(game_id: int):
     return game
 
 
+@router.post("/reorder")
+def reorder_games_endpoint(body: dict):
+    """
+    Set the display order for tracked games.
+
+    Body: {game_ids: [3, 1, 2]}
+    Each game ID's position in the array becomes its sort_order.
+    """
+    game_ids = body.get("game_ids")
+    if not game_ids or not isinstance(game_ids, list):
+        raise HTTPException(status_code=400, detail="game_ids array is required")
+
+    conn = get_connection()
+    from server.database import reorder_games, get_active_games
+
+    reorder_games(conn, game_ids)
+    # Return the updated active games list
+    return get_active_games(conn)
+
+
 @router.delete("/{game_id}")
 def delete_game(game_id: int):
     """

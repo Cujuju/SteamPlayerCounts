@@ -11,7 +11,7 @@ import {
   For,
   Show,
 } from 'solid-js';
-import { fetchGames, removeGame, reactivateGame } from '../lib/api';
+import { fetchGames, removeGame, reactivateGame, reorderGames } from '../lib/api';
 import type { Game } from '../lib/api';
 import { GameSearch } from './GameSearch';
 
@@ -33,6 +33,22 @@ export const GameManagement: Component<GameManagementProps> = (props) => {
   );
 
   const inactiveGames = () => (allGames.latest ?? []).filter((g) => g.active === 0);
+
+  /* Move a game up or down in the sort order */
+  const handleMove = async (index: number, direction: 'up' | 'down') => {
+    const games = [...props.activeGames];
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= games.length) return;
+    // Swap positions
+    [games[index], games[targetIndex]] = [games[targetIndex], games[index]];
+    const newOrder = games.map((g) => g.id);
+    try {
+      await reorderGames(newOrder);
+      props.onChanged();
+    } catch (e) {
+      console.error('Failed to reorder games:', e);
+    }
+  };
 
   /* Remove an active game */
   const handleRemove = async (id: number) => {
@@ -92,7 +108,7 @@ export const GameManagement: Component<GameManagementProps> = (props) => {
             Active ({props.activeGames.length})
           </div>
           <For each={props.activeGames}>
-            {(game) => (
+            {(game, i) => (
               <div
                 class="flex items-center justify-between py-2 border-b"
                 style={{ 'border-color': 'rgba(28,42,58,.5)' }}
@@ -109,19 +125,52 @@ export const GameManagement: Component<GameManagementProps> = (props) => {
                     ({game.appid})
                   </span>
                 </div>
-                <button
-                  class="text-[13px] cursor-pointer px-2 py-0.5 rounded transition-colors duration-150"
-                  style={{
-                    background: 'none',
-                    border: '1px solid var(--border)',
-                    color: 'var(--red)',
-                  }}
-                  disabled={busy() === game.id}
-                  onClick={() => handleRemove(game.id)}
-                  title="Remove game"
-                >
-                  {busy() === game.id ? '...' : '\u{1F5D1}'}
-                </button>
+                <div class="flex items-center gap-1">
+                  {/* Move up */}
+                  <button
+                    class="text-[11px] cursor-pointer px-1.5 py-0.5 rounded transition-colors duration-150"
+                    style={{
+                      background: 'none',
+                      border: '1px solid var(--border)',
+                      color: i() === 0 ? 'var(--border)' : 'var(--dim)',
+                      cursor: i() === 0 ? 'default' : 'pointer',
+                    }}
+                    disabled={i() === 0}
+                    onClick={() => handleMove(i(), 'up')}
+                    title="Move up"
+                  >
+                    ▲
+                  </button>
+                  {/* Move down */}
+                  <button
+                    class="text-[11px] cursor-pointer px-1.5 py-0.5 rounded transition-colors duration-150"
+                    style={{
+                      background: 'none',
+                      border: '1px solid var(--border)',
+                      color: i() === props.activeGames.length - 1 ? 'var(--border)' : 'var(--dim)',
+                      cursor: i() === props.activeGames.length - 1 ? 'default' : 'pointer',
+                    }}
+                    disabled={i() === props.activeGames.length - 1}
+                    onClick={() => handleMove(i(), 'down')}
+                    title="Move down"
+                  >
+                    ▼
+                  </button>
+                  {/* Remove */}
+                  <button
+                    class="text-[13px] cursor-pointer px-2 py-0.5 rounded transition-colors duration-150"
+                    style={{
+                      background: 'none',
+                      border: '1px solid var(--border)',
+                      color: 'var(--red)',
+                    }}
+                    disabled={busy() === game.id}
+                    onClick={() => handleRemove(game.id)}
+                    title="Remove game"
+                  >
+                    {busy() === game.id ? '...' : '\u{1F5D1}'}
+                  </button>
+                </div>
               </div>
             )}
           </For>

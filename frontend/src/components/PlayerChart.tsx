@@ -341,36 +341,53 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                   'line-height': '1.6',
                 }}
               >
-                <For each={tooltipEntries()}>
-                  {(entry) => (
-                    <div class="flex items-center gap-2">
-                      {/* Color swatch */}
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          width: '8px',
-                          height: '8px',
-                          'border-radius': '2px',
-                          background: entry.color,
-                          'flex-shrink': '0',
-                        }}
-                      />
-                      <span style={{ color: 'var(--dim)' }}>{entry.name}</span>
-                      <span style={{ 'margin-left': 'auto', 'padding-left': '12px', 'white-space': 'nowrap' }}>
-                        {/* Current value */}
-                        <span style={{ color: entry.color }}>{Math.round(entry.value).toLocaleString()}</span>
-                        {/* High/Low in parens */}
-                        <span style={{ color: 'var(--dim)' }}>{' ('}</span>
-                        <span style={{ color: '#ffffff' }}>H</span>
-                        <span style={{ color: entry.color }}>{Math.round(entry.high).toLocaleString()}</span>
-                        <span style={{ color: 'var(--dim)' }}>,</span>
-                        <span style={{ color: '#ffffff' }}>L</span>
-                        <span style={{ color: entry.color }}>{Math.round(entry.low).toLocaleString()}</span>
-                        <span style={{ color: 'var(--dim)' }}>{')'}</span>
-                      </span>
-                    </div>
-                  )}
-                </For>
+                {/* Table layout for column-aligned H/L values */}
+                <table style={{ 'border-collapse': 'collapse' }}>
+                  <For each={tooltipEntries()}>
+                    {(entry) => (
+                      <tr>
+                        {/* Color swatch */}
+                        <td style={{ 'padding-right': '6px', 'vertical-align': 'middle' }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              width: '8px',
+                              height: '8px',
+                              'border-radius': '2px',
+                              background: entry.color,
+                            }}
+                          />
+                        </td>
+                        {/* Game name */}
+                        <td style={{ color: 'var(--dim)', 'padding-right': '12px' }}>
+                          {entry.name}
+                        </td>
+                        {/* Current value — right-aligned */}
+                        <td style={{ color: entry.color, 'text-align': 'right', 'padding-right': '4px' }}>
+                          {Math.round(entry.value).toLocaleString()}
+                        </td>
+                        {/* Open paren */}
+                        <td style={{ color: 'var(--dim)' }}>(</td>
+                        {/* H label */}
+                        <td style={{ color: 'rgba(255,255,255,0.45)' }}>H</td>
+                        {/* High value — right-aligned */}
+                        <td style={{ color: entry.color, 'text-align': 'right' }}>
+                          {Math.round(entry.high).toLocaleString()}
+                        </td>
+                        {/* Comma separator */}
+                        <td style={{ color: 'var(--dim)', 'padding-right': '2px' }}>,</td>
+                        {/* L label */}
+                        <td style={{ color: 'rgba(255,255,255,0.45)' }}>L</td>
+                        {/* Low value — right-aligned */}
+                        <td style={{ color: entry.color, 'text-align': 'right' }}>
+                          {Math.round(entry.low).toLocaleString()}
+                        </td>
+                        {/* Close paren */}
+                        <td style={{ color: 'var(--dim)' }}>)</td>
+                      </tr>
+                    )}
+                  </For>
+                </table>
               </div>
             </Show>
           </Show>

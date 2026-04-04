@@ -137,9 +137,16 @@ export const Dashboard: Component = () => {
   /** Max player count (for bar normalization). */
   const maxPlayers = () => Math.max(...liveCounts().map((c) => c.player_count), 1);
 
-  /** Counts sorted by player count descending. */
-  const sortedCounts = () =>
-    [...liveCounts()].sort((a, b) => b.player_count - a.player_count);
+  /** Counts ordered by the games' sort_order (user-defined display order). */
+  const sortedCounts = () => {
+    const games = activeGames();
+    // Build a position map from game ID → sort index
+    const orderMap = new Map<number, number>();
+    games.forEach((g, i) => orderMap.set(g.id, i));
+    return [...liveCounts()].sort(
+      (a, b) => (orderMap.get(a.game_id) ?? 999) - (orderMap.get(b.game_id) ?? 999),
+    );
+  };
 
   /** Lookup map from game_id to Game, for getting developer info. */
   const gamesById = (): Record<number, Game> => {

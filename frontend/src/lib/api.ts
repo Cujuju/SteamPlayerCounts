@@ -137,6 +137,15 @@ export function addGame(appid: number, name: string): Promise<Game> {
   });
 }
 
+/** Reorder tracked games. Each ID's position becomes its sort_order. */
+export function reorderGames(gameIds: number[]): Promise<Game[]> {
+  return request<Game[]>('/api/games/reorder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game_ids: gameIds }),
+  });
+}
+
 /** Soft-delete (deactivate) a tracked game. */
 export function removeGame(id: number): Promise<Game> {
   return request<Game>(`/api/games/${id}`, { method: 'DELETE' });
