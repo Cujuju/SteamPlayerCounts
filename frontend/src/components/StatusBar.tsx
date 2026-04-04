@@ -91,11 +91,20 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
           filter: (node: HTMLElement) => node.tagName !== 'IFRAME',
         });
 
-        const res = await fetch(dataUrl);
-        const blob = await res.blob();
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'image/png': blob }),
-        ]);
+        // Clipboard API requires HTTPS — fall back to download on HTTP
+        if (navigator.clipboard?.write) {
+          const res = await fetch(dataUrl);
+          const blob = await res.blob();
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob }),
+          ]);
+        } else {
+          // Trigger a file download instead
+          const link = document.createElement('a');
+          link.download = `steam-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+          link.href = dataUrl;
+          link.click();
+        }
       } finally {
         // Restore original canvas elements
         for (const { canvas, img, parent } of canvasSwaps) {
