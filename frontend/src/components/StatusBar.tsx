@@ -106,7 +106,7 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         scale: 2,
         backgroundColor: '#090c10',
         width: rootRect.width + 48,
-        height: rootRect.height + 48,
+        height: root.scrollHeight + 48,
         font: { cssText: fontCSS },
         features: { copyScrollbar: false },
         filter: (node: Node) => {
