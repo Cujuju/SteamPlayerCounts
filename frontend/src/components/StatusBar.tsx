@@ -6,6 +6,39 @@ import { domToPng } from 'modern-screenshot';
 
 type ScreenshotState = 'idle' | 'capturing' | 'done' | 'error';
 
+/**
+ * Fetch Google Fonts CSS and inline font files as base64 data URIs.
+ * modern-screenshot may fail silently on cross-origin font fetches,
+ * so we provide the font CSS explicitly via the font.cssText option.
+ * Result is cached after first call.
+ */
+let cachedFontCSS: string | null = null;
+async function getFontEmbedCSS(): Promise<string> {
+  if (cachedFontCSS) return cachedFontCSS;
+
+  const cssUrl = 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap';
+  const cssResp = await fetch(cssUrl);
+  let css = await cssResp.text();
+
+  // Replace each font file URL with a base64 data URI
+  const urlRegex = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
+  const matches = [...css.matchAll(urlRegex)];
+  for (const match of matches) {
+    try {
+      const fontResp = await fetch(match[1]);
+      const buf = await fontResp.arrayBuffer();
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const mime = match[1].includes('.woff2') ? 'font/woff2' : 'font/woff';
+      css = css.replace(match[0], `url(data:${mime};base64,${b64})`);
+    } catch {
+      // Leave original URL if fetch fails
+    }
+  }
+
+  cachedFontCSS = css;
+  return css;
+}
+
 interface StatusBarProps {
   lastUpdated: number;
   nextPollTime: number;
@@ -61,21 +94,33 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
     if (ssState() === 'capturing') return;
     setSsState('capturing');
     try {
-      // Capture the body — it already has 24px padding from CSS, giving
-      // natural margin around #root content. Set explicit width based on
-      // the root's width + body padding so the capture isn't viewport-wide.
+      // Capture body — it has 24px padding from CSS, giving natural margin.
       const root = document.getElementById('root') ?? document.body;
       const target = document.body;
       const rootRect = root.getBoundingClientRect();
 
+      // Pre-fetch and embed Google Fonts as base64
+      const fontCSS = await getFontEmbedCSS();
+
       const dataUrl = await domToPng(target, {
         scale: 2,
         backgroundColor: '#090c10',
-        width: rootRect.width + 48,  // root width + body padding (24px * 2)
+        width: rootRect.width + 48,
         height: rootRect.height + 48,
+        font: { cssText: fontCSS },
+        features: { copyScrollbar: false },
         filter: (node: Node) => {
           const el = node as HTMLElement;
           return el.tagName !== 'IFRAME';
+        },
+        onCloneNode: (cloned: Node) => {
+          // Hide horizontal scrollbars on cloned overflow containers
+          if (cloned instanceof HTMLElement) {
+            const style = getComputedStyle(cloned);
+            if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
+              cloned.style.overflowX = 'hidden';
+            }
+          }
         },
       });
 
