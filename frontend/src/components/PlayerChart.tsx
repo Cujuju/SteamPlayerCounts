@@ -24,6 +24,8 @@ interface TooltipEntry {
   name: string;
   color: string;
   value: number;
+  high: number;
+  low: number;
 }
 
 interface PlayerChartProps {
@@ -236,15 +238,27 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                     return;
                   }
                   const entries: TooltipEntry[] = [];
+                  const data = mergedData();
                   for (const game of props.games) {
                     const series = seriesMap.get(game.id);
                     if (!series) continue;
                     const dataPoint = param.seriesData.get(series);
                     if (!dataPoint || !('value' in dataPoint)) continue;
+                    // Compute high/low from all loaded data for this game
+                    const points = data[String(game.id)] ?? [];
+                    let high = 0;
+                    let low = Infinity;
+                    for (const p of points) {
+                      if (p.v > high) high = p.v;
+                      if (p.v < low) low = p.v;
+                    }
+                    if (low === Infinity) low = 0;
                     entries.push({
                       name: game.name,
                       color: game.color,
                       value: dataPoint.value as number,
+                      high,
+                      low,
                     });
                   }
                   setTooltipEntries(entries);
@@ -342,8 +356,17 @@ export const PlayerChart: Component<PlayerChartProps> = (props) => {
                         }}
                       />
                       <span style={{ color: 'var(--dim)' }}>{entry.name}</span>
-                      <span style={{ color: entry.color, 'margin-left': 'auto', 'padding-left': '12px' }}>
-                        {Math.round(entry.value).toLocaleString()}
+                      <span style={{ 'margin-left': 'auto', 'padding-left': '12px', 'white-space': 'nowrap' }}>
+                        {/* Current value */}
+                        <span style={{ color: entry.color }}>{Math.round(entry.value).toLocaleString()}</span>
+                        {/* High/Low in parens */}
+                        <span style={{ color: 'var(--dim)' }}>{' ('}</span>
+                        <span style={{ color: '#ffffff' }}>H</span>
+                        <span style={{ color: entry.color }}>{Math.round(entry.high).toLocaleString()}</span>
+                        <span style={{ color: 'var(--dim)' }}>,</span>
+                        <span style={{ color: '#ffffff' }}>L</span>
+                        <span style={{ color: entry.color }}>{Math.round(entry.low).toLocaleString()}</span>
+                        <span style={{ color: 'var(--dim)' }}>{')'}</span>
                       </span>
                     </div>
                   )}

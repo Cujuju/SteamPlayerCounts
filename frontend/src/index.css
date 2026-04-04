@@ -136,7 +136,7 @@
   @media (max-width: 640px) {
     .chart-container { height: 250px; }
   }
-  .chart-container > * {
+  .chart-container > :first-child {
     position: absolute !important;
     inset: 0 !important;
     width: 100% !important;
