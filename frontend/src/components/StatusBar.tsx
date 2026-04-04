@@ -52,11 +52,32 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
       const target = document.getElementById('root') ?? document.body;
       // html2canvas renders the DOM (including <canvas> elements like charts)
       // to a new canvas, which we then convert to a PNG blob for the clipboard.
+      // The onclone callback resolves CSS color-mix() values that html2canvas
+      // can't parse — we walk the original and clone trees in parallel and
+      // inline browser-computed color values onto the clone elements.
       const canvas = await html2canvas(target, {
         scale: 2,
         backgroundColor: '#090c10',
         useCORS: true,
         removeContainer: true,
+        onclone: (_doc, clone) => {
+          const origEls = target.querySelectorAll('*');
+          const cloneEls = clone.querySelectorAll('*');
+          // CSS properties that may contain color-mix()
+          const props: (keyof CSSStyleDeclaration)[] = [
+            'color', 'backgroundColor', 'boxShadow', 'textShadow',
+            'borderColor', 'outlineColor',
+          ];
+          const len = Math.min(origEls.length, cloneEls.length);
+          for (let i = 0; i < len; i++) {
+            const computed = getComputedStyle(origEls[i]);
+            const cloneStyle = (cloneEls[i] as HTMLElement).style;
+            for (const p of props) {
+              const val = computed[p];
+              if (val) cloneStyle[p as any] = val as string;
+            }
+          }
+        },
       });
 
       const blob = await new Promise<Blob>((resolve, reject) => {
