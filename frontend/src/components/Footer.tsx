@@ -22,7 +22,7 @@ export const Footer: Component = () => {
         </a>{' '}
         &middot; Refresh synced to Steam Expires header
       </span>
-      <span style={{ color: 'var(--border)' }}>v{__APP_VERSION__}</span>
+      <span style={{ color: 'var(--dim)' }}>v{__APP_VERSION__}</span>
     </footer>
   );
 };
