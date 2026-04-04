@@ -64,7 +64,7 @@ export const GameSearch: Component<GameSearchProps> = (props) => {
     <>
       {/* Trigger button */}
       <button
-        class="rounded text-[13px] font-mono tracking-[0.04em] px-2.5 py-0.5 cursor-pointer transition-colors duration-150"
+        class="rounded text-[13px] font-mono tracking-[0.04em] px-2.5 py-0.5 cursor-pointer transition-colors duration-150 whitespace-nowrap"
         style={{
           background: 'none',
           border: '1px solid var(--border)',

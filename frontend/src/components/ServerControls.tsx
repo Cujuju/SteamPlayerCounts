@@ -146,7 +146,7 @@ export const ServerControls: Component = () => {
           </Show>
 
           {/* Action buttons — token is auto-populated from server status */}
-          <div class="flex gap-2 flex-wrap">
+          <div class="flex gap-2 flex-wrap whitespace-nowrap">
             <button
               class="rounded text-[11px] font-mono px-3 py-1.5 cursor-pointer transition-colors duration-150"
               style={{
