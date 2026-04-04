@@ -77,6 +77,19 @@ export const StatusBar: Component<StatusBarProps> = (props) => {
         backgroundColor: '#090c10',
         style: { overflow: 'visible', transform: 'none' },
         filter: (node: Node) => (node as HTMLElement).tagName !== 'IFRAME',
+        // Prevent text wrapping caused by minor clone rendering differences
+        onCloneEachNode: (cloned: Node) => {
+          if (cloned instanceof HTMLElement) {
+            // Prevent footer text from wrapping
+            if (cloned.tagName === 'FOOTER') {
+              cloned.style.flexWrap = 'nowrap';
+            }
+            // Prevent table overflow scrollbar
+            if (cloned.classList.contains('overflow-x-auto')) {
+              cloned.style.overflowX = 'hidden';
+            }
+          }
+        },
       });
 
       // Add margin by compositing onto a larger canvas
